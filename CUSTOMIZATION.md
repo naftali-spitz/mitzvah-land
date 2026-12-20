@@ -6,7 +6,7 @@ The game content is intentionally data-driven.
 Edit `src/data/board.ts`. Every location has Hebrew/English names, type, prices, rents and building cost.
 
 ## Change cards
-Edit `src/data/cards.ts`. Both decks contain localized text and a structured effect. Reuse existing effect types unless you also extend card handling in `gameStore.ts`.
+Edit `src/data/cards.ts`. Both decks contain localized text and a structured effect. Reuse existing effect types unless you also extend card handling in `gameStore.ts`. Add a `fact: L('…','…')` to show a short "did you know" line on the card. Places get their fact in `src/data/board.ts`.
 
 ## Change the currency
 The name “Zuzim” is UI/content text. The custom Badge-Z mark is `src/components/CurrencyIcon.tsx`. Because it uses `currentColor`, it works automatically in HUD, board prices, modals and winner stats.

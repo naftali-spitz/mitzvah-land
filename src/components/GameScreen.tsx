@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { movementTiming } from "../engine/movement";
 import { AI_LEVEL_LABELS } from "../engine/aiProfile";
+import { GameSummary } from "./GameSummary";
 import { useGameStore } from "../store/gameStore";
 import { Board } from "./Board";
 import { Dice } from "./Dice";
@@ -17,7 +18,7 @@ import {
 import { Modal, Money, ui } from "./ui";
 import { CurrencyIcon } from "./CurrencyIcon";
 import { board } from "../data/board";
-import { netWorth, ownedSpaces } from "../engine/rules";
+import { gameScore, ownedSpaces } from "../engine/rules";
 import { playSfx, preloadSfx, stopSfx, unlockSfx } from "../audio/sfx";
 import { AssetCardModal } from "./AssetCard";
 import { TransactionOverlay } from "./TransactionOverlay";
@@ -110,7 +111,11 @@ export function GameScreen() {
         <aside className="side-panel" dir={s.lang === "he" ? "rtl" : "ltr"}>
           <div className="current-turn-summary" aria-label={label("תור נוכחי", "Current turn")}>
             <div className="turn-summary-heading">
-              <span className="turn-round">{shortLabel("תור", "TURN")} <b>{s.turnNumber}</b></span>
+              <span className="turn-round">
+                {s.settings.roundLimit > 0
+                  ? <>{shortLabel("סיבוב", "ROUND")} <b>{Math.min(s.round, s.settings.roundLimit)}/{s.settings.roundLimit}</b></>
+                  : <>{shortLabel("תור", "TURN")} <b>{s.turnNumber}</b></>}
+              </span>
               <span className="turn-summary-game">{shortLabel("ארץ המצוות", "MITZVAH LAND")}</span>
             </div>
             <div className="turn-summary-player">
@@ -434,6 +439,26 @@ function RulesModal({ onClose }: { onClose: () => void }) {
               )}
             </p>
           </article>
+          <article>
+            <b>7. {l("מצוות ושמחות", "MITZVOT & SIMCHAS")}</b>
+            <p>
+              {l(
+                "מצוות תמיד מרוויחות: קניות לשבת נותנות 50, ובשמחה כל שחקן נותן לך 10. צדקה הולכת לקופה, או לשחקן שיש לו הכי פחות. רק טרדות יומיומיות עולות כסף.",
+                "Mitzvot always earn: Shabbat Shopping pays 50, and on Simcha every player gives you 10. Tzedakah goes to the jackpot, or to the player with the least. Only everyday hassles cost money.",
+              )}
+            </p>
+          </article>
+          {s.settings.roundLimit > 0 && (
+            <article>
+              <b>8. {l("אורך המשחק", "GAME LENGTH")}</b>
+              <p>
+                {l(
+                  `המשחק נגמר אחרי ${s.settings.roundLimit} סיבובים (עכשיו סיבוב ${s.round}). מי שהשווי שלו הכי גבוה — מנצח.`,
+                  `The game ends after ${s.settings.roundLimit} rounds (now round ${s.round}). The highest net worth wins.`,
+                )}
+              </p>
+            </article>
+          )}
         </div>
         <button className="primary full" onClick={onClose}>
           {l("הבנתי", "GOT IT")}
@@ -522,7 +547,7 @@ function WinnerModal() {
     () =>
       w
         ? {
-            worth: netWorth(w, s.ownership),
+            worth: gameScore(w, s.ownership),
             props: ownedSpaces(w.id, s.ownership).length,
           }
         : null,
@@ -559,6 +584,16 @@ function WinnerModal() {
             </span>
           </div>
         )}
+        {s.endReason === "rounds" && (
+          <p className="winner-reason">
+            {ui(
+              `נגמרו ${s.settings.roundLimit} הסיבובים — ${w.name} עם השווי הגבוה ביותר`,
+              `All ${s.settings.roundLimit} rounds played — ${w.name} has the highest net worth`,
+              s.lang,
+            )}
+          </p>
+        )}
+        <GameSummary />
         <button className="primary huge" onClick={s.resetGame}>
           {ui("משחק חדש", "NEW GAME", s.lang)}
         </button>

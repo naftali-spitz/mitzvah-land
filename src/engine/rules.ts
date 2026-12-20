@@ -160,3 +160,21 @@ export function netWorth(
   }
   return Math.round(total);
 }
+
+/**
+ * Score used for the end of a timed game and the end-of-game graph:
+ * cash + lots at price (mortgaged lots at their mortgage value) + houses at their full cost,
+ * so building is never a step backwards.
+ */
+export function gameScore(
+  player: Player,
+  ownership: Record<string, Ownership>,
+): number {
+  let total = player.money;
+  for (const s of ownedSpaces(player.id, ownership)) {
+    const o = ownership[s.id];
+    total += o.mortgaged ? (s.mortgage ?? 0) : (s.price ?? 0);
+    total += o.houses * (s.buildingCost ?? 0);
+  }
+  return Math.round(total);
+}

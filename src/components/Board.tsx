@@ -24,6 +24,8 @@ function icon(type: string) {
         mazal: "✦",
         good: "♥",
         tax: "◈",
+        bonus: "🕯",
+        simcha: "🎶",
         jail: "🚗",
         free: "🅿",
         "go-jail": "🚦",
@@ -252,6 +254,14 @@ export function Board({ onInspect }: { onInspect: (spaceId: string) => void }) {
                     ? space.name.en
                     : `${space.name.he} · ${space.name.en}`}
               </div>
+              {space.type === "bonus" && (
+                <div className="space-price">+{space.bonus}</div>
+              )}
+              {space.type === "simcha" && (
+                <div className="space-price">
+                  +{space.gift} {lang === "en" ? "each" : "מכל אחד"}
+                </div>
+              )}
               {space.price && (
                 <div className="space-price">
                   <CurrencyIcon size={10} />

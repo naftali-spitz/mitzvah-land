@@ -46,3 +46,18 @@ export function Modal({
     </div>
   );
 }
+
+/** One short "did you know" line about a place or mitzvah. */
+export function FactLine({ fact, lang }: { fact?: Localized; lang: Lang }) {
+  if (!fact) return null;
+  return (
+    <p className="fact-line">
+      <span aria-hidden="true">💡</span>
+      {lang === "bi" ? (
+        <span>{fact.he}<br /><small>{fact.en}</small></span>
+      ) : (
+        <span>{lang === "he" ? fact.he : fact.en}</span>
+      )}
+    </p>
+  );
+}

@@ -31,12 +31,17 @@ React + TypeScript + Vite + Zustand + Framer Motion + CSS/SVG. Game state is sav
 - mortgages and unmortgaging
 - hot-seat player trades
 - Traffic (jail), doubles and three-doubles rule
-- 24 Mazal Tov + 24 Good Deeds cards
+- 24 Mazal Tov + 24 Good Deeds cards, each with a short fact; mitzvot always earn, only everyday hassles cost
+- house rules: starting cash, Start bonus, double on Start, jackpot, game length
+- end-of-game awards, net-worth graph and stats
 - debt resolution and bankruptcy
 - last-player-standing winner screen
 - Hebrew, English and bilingual modes
 - local autosave
 - game activity log and in-game rule guide
+
+## Install as an app
+`npm run build && npm run preview`, open it in Chrome or Edge, and click **Install as app** on the setup screen (or the install icon in the address bar). After the first visit the game works with no internet.
 
 ## Computer players
 Each computer seat has one of four levels (set in `src/engine/aiProfile.ts`):
@@ -50,7 +55,7 @@ Each computer seat has one of four levels (set in `src/engine/aiProfile.ts`):
 
 During the game each bot shows its level next to its name, and explains notable moves under the dice (also saved in the game history), e.g. "Buying Mea Shearim to stop Dina completing the set". Bots send a human at most one trade offer every two rounds between them, and each bot waits about four rounds between offers. Hard and Expert are generous in trades with other bots but strict with human offers.
 
-In a 1,920-game bot league the win rates were about Easy 7%, Medium 26%, Hard 30%, Expert 37%.
+In a 960-game bot league on the current board the win rates were about Easy 6%, Medium 27%, Hard 33%, Expert 33%.
 
 `npm run simulate` plays a league of Easy/Medium/Hard/Expert bots in every seating order and prints how often each level wins (`SIM_GAMES=960 npm run simulate` for more games).
 

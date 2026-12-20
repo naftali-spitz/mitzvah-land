@@ -788,3 +788,39 @@ body{min-width:0}
 }
 
 .bot-note{color:#2f5a4c;font-weight:700;font-size:.74rem;line-height:1.35}
+.game-screen .board-grid>.space.space-bonus{background:#fbf1d2}
+.game-screen .board-grid>.space.space-simcha{background:#f7e3ef}
+.fact-line{display:flex;gap:8px;align-items:flex-start;margin:12px auto 4px;max-width:420px;padding:9px 12px;border-radius:12px;background:#fff6dd;border:1px solid #ecd9a6;color:#5a4a26;font-size:.8rem;line-height:1.4;text-align:start}
+.fact-line small{color:#7a6a46}
+.setup-screen .setup-options-content .rule{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.78rem;color:#4c473b}
+.setup-screen .setup-options-content .rule select{border:1px solid #d4c39f;border-radius:8px;background:#fffdf6;padding:4px 6px;font:inherit;font-weight:700;color:#2e3b33;max-width:60%}
+
+/* Winner screen with end-of-game summary */
+.winner{max-height:calc(100vh - 60px);overflow:auto;min-width:min(820px,92vw);padding:24px 36px}
+.winner .winner-token{width:64px;height:64px;font-size:2.1rem;margin:8px auto}
+.winner-stats{margin:12px 0}
+.winner-reason{margin:-4px 0 10px;color:#5d5546;font-size:.85rem}
+.game-summary{text-align:start;margin:6px 0 16px;color:#25352f}
+.awards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px}
+.award{background:#fff8e6;border:1px solid #ead8ae;border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
+.award-icon{font-size:1.2rem}.award small{color:#7a6c4f;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase}
+.award b{font-size:.95rem}.award .money{font-size:.82rem}
+.worth-chart{margin:0 0 14px;background:#fffdf6;border:1px solid #ecdcb9;border-radius:12px;padding:10px 12px}
+.worth-chart figcaption{font-weight:800;font-size:.85rem;margin-bottom:4px}
+.worth-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.74rem;color:#3f463f;margin-bottom:4px}
+.worth-legend i,.worth-tip i,.summary-table td i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+.worth-plot{position:relative}
+.worth-plot>svg{width:100%;height:auto;display:block;direction:ltr}
+.worth-plot .grid{stroke:#e7dcc4;stroke-width:1}
+.worth-plot .axis{font-size:10px;fill:#7a715f}
+.worth-plot .end-label{font-size:11px;fill:#2e3a33;font-weight:700}
+.worth-plot .crosshair{stroke:#9b8f74;stroke-width:1;stroke-dasharray:3 3}
+.worth-tip{position:absolute;top:6px;transform:translateX(-50%);background:#20342f;color:#f7f1e2;border-radius:9px;padding:7px 9px;font-size:.72rem;display:flex;flex-direction:column;gap:2px;pointer-events:none;white-space:nowrap;box-shadow:0 6px 16px #0004}
+.worth-tip .money{color:#f7f1e2}
+.summary-table{width:100%;border-collapse:collapse;font-size:.76rem}
+.summary-table th{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em;color:#7a6c4f;text-align:start;padding:5px 6px;border-bottom:1px solid #dccca9}
+.summary-table td{padding:6px;border-bottom:1px solid #eee2c8;white-space:nowrap}
+.summary-table .money{font-size:.76rem}
+.summary-table .winner-row{background:#fbf0cc;font-weight:700}
+.summary-table .out-row{color:#8f8877}
+.setup-screen .install-app{border:1px solid #c9a24f;background:#fff4d2;color:#2c4a3c;border-radius:999px;padding:3px 10px;font:inherit;font-weight:800;cursor:pointer}

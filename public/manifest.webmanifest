@@ -1,0 +1,21 @@
+{
+  "name": "ארץ המצוות | Mitzvah Land",
+  "short_name": "Mitzvah Land",
+  "description": "A bilingual family property-trading game across Israel.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#152d2a",
+  "theme_color": "#152d2a",
+  "lang": "he",
+  "dir": "auto",
+  "categories": ["games", "kids", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
