@@ -54,7 +54,7 @@ export function UtilityRail({
 }: UtilityRailProps) {
   const text = (he: string, en: string) => lang === "he" ? he : lang === "en" ? en : he + " · " + en;
   const items: { icon: Glyph; label: string; action: () => void; active?: boolean; danger?: boolean }[] = [
-    { icon: soundEnabled ? "sound" : "mute", label: text(soundEnabled ? "השתק צלילים" : "הפעל צלילים", soundEnabled ? "Mute sound" : "Enable sound"), action: onSound },
+    { icon: soundEnabled ? "sound" : "mute", label: text("הגדרות צליל", soundEnabled ? "Sound settings" : "Sound settings (muted)"), action: onSound },
     { icon: "rules", label: text("כללי המשחק", "Game rules"), action: onRules },
     { icon: "history", label: text("היסטוריית המשחק", "Game history"), action: onHistory, active: historyOpen },
     { icon: "language", label: text("שנה שפה", "Change language"), action: onLanguage },

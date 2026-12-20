@@ -45,6 +45,8 @@ export interface Settings {
   /** House rule: the game ends after this many rounds and the richest player wins (0 = play to the end). */
   roundLimit: number;
   sound: boolean;
+  /** Effects volume, 0 to 1. */
+  volume: number;
   reducedMotion: boolean;
 }
 interface GameState {
@@ -104,6 +106,7 @@ interface GameState {
   build: (spaceId: string) => void;
   sellBuilding: (spaceId: string) => void;
   setSoundEnabled: (enabled: boolean) => void;
+  setVolume: (volume: number) => void;
   settleDebt: () => void;
   declareBankruptcy: () => void;
   executeTrade: (draft: TradeDraft) => boolean;
@@ -133,6 +136,7 @@ const defaults: Settings = {
   doubleOnStart: false,
   roundLimit: 0,
   sound: true,
+  volume: 0.8,
   reducedMotion: false,
 };
 export const STARTING_CASH_OPTIONS = [1000, 1500, 2000, 2500];
@@ -310,6 +314,7 @@ export const useGameStore = create<GameState>()(
             ...defaults,
             ...settings,
             sound: settings?.sound ?? get().settings.sound,
+            volume: settings?.volume ?? get().settings.volume ?? defaults.volume,
           };
           const ps = input.map((p, i) => ({
             id: `p${i + 1}`,
@@ -1132,6 +1137,8 @@ export const useGameStore = create<GameState>()(
         },
         setSoundEnabled: (sound) =>
           set((s) => ({ settings: { ...s.settings, sound } })),
+        setVolume: (volume) =>
+          set((s) => ({ settings: { ...s.settings, volume: Math.max(0, Math.min(1, volume)) } })),
         settleDebt: () => {
           const s = get();
           const p = s.players[s.activePlayerIndex];

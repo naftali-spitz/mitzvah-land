@@ -824,3 +824,13 @@ body{min-width:0}
 .summary-table .winner-row{background:#fbf0cc;font-weight:700}
 .summary-table .out-row{color:#8f8877}
 .setup-screen .install-app{border:1px solid #c9a24f;background:#fff4d2;color:#2c4a3c;border-radius:999px;padding:3px 10px;font:inherit;font-weight:800;cursor:pointer}
+
+.sound-panel{position:fixed;z-index:40;top:16px;left:84px;width:240px;background:#f8f0df;color:#20342f;border-radius:14px;box-shadow:0 16px 40px #0007;border:1px solid #fff;padding:10px 12px;display:flex;flex-direction:column;gap:9px;font-size:.8rem}
+.sound-panel header{display:flex;justify-content:space-between;align-items:center}
+.sound-panel header button{border:0;background:none;font-size:1.2rem;cursor:pointer;color:#5b5340}
+.sound-panel .check{display:flex;gap:7px;align-items:center}
+.sound-panel .volume{display:grid;grid-template-columns:auto 1fr 36px;gap:8px;align-items:center}
+.sound-panel input{accent-color:#226649}
+.sound-panel .sound-test{border:1px solid #c9a24f;background:#fff4d2;color:#2c4a3c;border-radius:9px;padding:6px;font-weight:800;cursor:pointer}
+.sound-panel .sound-test:disabled,.sound-panel input:disabled{opacity:.45;cursor:default}
+.setup-screen .setup-options-content .rule input[type=range]{width:55%;accent-color:#226649}

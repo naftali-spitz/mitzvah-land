@@ -5,6 +5,7 @@ import type { Lang, Player } from "../types/game";
 import { CurrencyIcon } from "./CurrencyIcon";
 import { AI_LEVEL_LABELS, AI_LEVELS } from "../engine/aiProfile";
 import { useInstallPrompt } from "../pwa";
+import { playSfx, setSfxVolume, unlockSfx } from "../audio/sfx";
 
 const TOKENS = ["🍞", "🍷", "🍎", "🫒", "🚌", "🎒", "🥾", "🏠", "✡", "📚"];
 const COLORS = ["#c64c48", "#3575b6", "#4f9a66", "#d39d34", "#8c5bb5", "#df6b9b"];
@@ -80,6 +81,7 @@ export function SetupScreen() {
   const soundEnabled = useGameStore(state => state.settings.sound);
   const reducedMotion = useGameStore(state => state.settings.reducedMotion);
   const install = useInstallPrompt();
+  const volume = useGameStore(state => state.settings.volume ?? 0.8);
   const motionPreference = useReducedMotion();
   const [setup, setSetup] = useState(savedPreferences);
   const [tokenPicker, setTokenPicker] = useState<number | null>(null);
@@ -269,6 +271,17 @@ export function SetupScreen() {
                   <input type="checkbox" checked={soundEnabled}
                     onChange={event => useGameStore.getState().setSoundEnabled(event.target.checked)} />
                   {label("צלילים", "Sound effects")}
+                </label>
+                <label className="rule">
+                  <span>{label("עוצמת קול", "Volume")}</span>
+                  <input type="range" min={0} max={100} step={5} value={Math.round(volume * 100)} disabled={!soundEnabled}
+                    aria-valuetext={`${Math.round(volume * 100)}%`}
+                    onChange={event => {
+                      const value = Number(event.target.value) / 100;
+                      useGameStore.getState().setVolume(value);
+                      setSfxVolume(value);
+                    }}
+                    onPointerUp={() => { unlockSfx(); playSfx("yourTurn", soundEnabled); }} />
                 </label>
                 <label className="check">
                   <input type="checkbox" checked={reducedMotion}
