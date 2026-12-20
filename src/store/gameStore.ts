@@ -202,7 +202,7 @@ export const useGameStore = create<GameState>()(
           botNote: undefined,
         };
       };
-      const recordTransaction = (details: Omit<Transaction, "id">) => {
+      const recordTransaction = (details: Omit<Transaction, "id">, kind?: "rent") => {
         const state = get();
         const from =
           details.from === "BANK"
@@ -222,7 +222,8 @@ export const useGameStore = create<GameState>()(
                 state.players.find((player) => player.id === details.to)
                   ?.name ?? details.to,
               );
-        if (details.propertyId && details.from !== "BANK" && details.to !== "BANK") {
+        // A property can also be attached to a trade or mortgage; only rent belongs in rent totals.
+        if (kind === "rent" && details.propertyId && details.from !== "BANK" && details.to !== "BANK") {
           bump(details.from, "rentPaid", details.amount);
           bump(details.to, "rentCollected", details.amount);
           rawSet((st) => ({
@@ -581,7 +582,7 @@ export const useGameStore = create<GameState>()(
                 `Rent – ${space.name.en}`,
               ),
               propertyId: space.id,
-            });
+            }, "rent");
             return;
           }
           if (space.type === "tax") {
@@ -1178,7 +1179,7 @@ export const useGameStore = create<GameState>()(
             amount: d.amount,
             reason,
             propertyId: debtSpace?.id,
-          });
+          }, debtSpace && d.reason === `Rent: ${debtSpace.name.en}` ? "rent" : undefined);
         },
         declareBankruptcy: () => {
           const s = get();

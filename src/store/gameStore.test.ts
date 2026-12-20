@@ -48,6 +48,35 @@ describe("game state machine", () => {
     });
     expect(state.logs[0].text).toContain("A → B");
     expect(state.logs[0].text).toContain("Rent – Bnei Brak");
+    expect(state.stats.p1.rentPaid).toBe(2);
+    expect(state.stats.p2.rentCollected).toBe(2);
+    expect(state.propertyRent).toEqual({ "bnei-brak": 2 });
+  });
+  it("records rent in the summary only once after an outstanding rent debt is paid", () => {
+    useGameStore.setState((state) => ({
+      phase: "RESOLVING",
+      players: state.players.map((player, index) =>
+        index === 0 ? { ...player, position: 1, money: 0 } : player,
+      ),
+      ownership: {
+        "bnei-brak": { ownerId: "p2", mortgaged: false, houses: 0 },
+        tiberias: { ownerId: "p1", mortgaged: false, houses: 0 },
+      },
+    }));
+
+    useGameStore.getState().resolveCurrentSpace();
+    expect(useGameStore.getState().phase).toBe("DEBT");
+    expect(useGameStore.getState().stats.p1.rentPaid).toBe(0);
+    useGameStore.getState().mortgage("tiberias");
+    useGameStore.getState().settleDebt();
+    // Repeating the action must not count the payment twice.
+    useGameStore.getState().settleDebt();
+    const s = useGameStore.getState();
+    expect(s.phase).toBe("MANAGEMENT");
+    expect(s.stats.p1.rentPaid).toBe(2);
+    expect(s.stats.p2.rentCollected).toBe(2);
+    expect(s.propertyRent).toEqual({ "bnei-brak": 2 });
+    expect(s.players.map((player) => player.money)).toEqual([48, 1502]);
   });
   it("collects a gift from every other player on the Simcha square", () => {
     useGameStore.setState((state) => ({
@@ -290,6 +319,42 @@ describe("game state machine", () => {
     expect(s.ownership["tiberias"].ownerId).toBe("p1");
     expect(s.players[0].money).toBe(1400);
     expect(s.players[1].money).toBe(1600);
+    expect(s.stats.p1.rentPaid).toBe(0);
+    expect(s.stats.p2.rentCollected).toBe(0);
+    expect(s.propertyRent).toEqual({});
+    expect(s.transactionQueue[0]).toMatchObject({
+      from: "p1", to: "p2", amount: 100, propertyId: "bnei-brak",
+    });
+  });
+  it("does not count requested trade cash as rent or overwrite accrued rent totals", () => {
+    useGameStore.setState((s) => ({
+      phase: "MANAGEMENT",
+      stats: {
+        p1: { ...s.stats.p1, rentCollected: 26 },
+        p2: { ...s.stats.p2, rentPaid: 26 },
+      },
+      propertyRent: { "bnei-brak": 26 },
+      ownership: {
+        "bnei-brak": { ownerId: "p1", mortgaged: false, houses: 0 },
+        tiberias: { ownerId: "p2", mortgaged: false, houses: 0 },
+      },
+    }));
+
+    expect(useGameStore.getState().executeTrade({
+      targetId: "p2",
+      offerPropertyId: "bnei-brak",
+      requestPropertyId: "tiberias",
+      offerCash: 0,
+      requestCash: 100,
+    })).toBe(true);
+    const s = useGameStore.getState();
+    expect(s.players.map((player) => player.money)).toEqual([1600, 1400]);
+    expect(s.stats.p1.rentCollected).toBe(26);
+    expect(s.stats.p2.rentPaid).toBe(26);
+    expect(s.propertyRent).toEqual({ "bnei-brak": 26 });
+    expect(s.transactionQueue[0]).toMatchObject({
+      from: "p2", to: "p1", amount: 100, propertyId: "tiberias",
+    });
   });
   it("sends a player to traffic on the third consecutive double", () => {
     useGameStore.setState({ consecutiveDoubles: 2, phase: "WAITING_FOR_ROLL" });
