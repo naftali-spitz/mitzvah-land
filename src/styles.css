@@ -786,3 +786,5 @@ body{min-width:0}
   unicode-bidi:isolate;
   overflow-wrap:anywhere;
 }
+
+.bot-note{color:#2f5a4c;font-weight:700;font-size:.74rem;line-height:1.35}

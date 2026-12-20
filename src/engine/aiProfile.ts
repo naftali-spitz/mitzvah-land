@@ -5,6 +5,14 @@ import type { AiDifficulty, Group, Ownership, Player, Space } from '../types/gam
 /** All computer levels, weakest first. */
 export const AI_LEVELS: AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
 
+/** Names shown in the setup screen and next to each bot during the game. */
+export const AI_LEVEL_LABELS: Record<AiDifficulty, { he: string; en: string }> = {
+  easy: { he: 'קל', en: 'Easy' },
+  medium: { he: 'בינוני', en: 'Medium' },
+  hard: { he: 'קשה', en: 'Hard' },
+  expert: { he: 'מומחה', en: 'Expert' },
+};
+
 export const difficultyOf = (p: Player): AiDifficulty => p.aiDifficulty ?? 'medium';
 
 /**
@@ -41,6 +49,8 @@ export interface AiProfile {
   tradeReserve: number;
   /** How far below an even deal the bot still accepts a trade (negative = generous). */
   tradeTolerance: number;
+  /** Same as tradeTolerance, for offers from human players (stronger bots are hard to squeeze). */
+  humanTradeTolerance: number;
   /** Least gain the bot needs before it proposes a trade. */
   tradeMinBenefit: number;
   /** Weight of partial set progress in trade valuation. */
@@ -60,28 +70,28 @@ export const AI_PROFILES: Record<AiDifficulty, AiProfile> = {
     baseReserve: 500, dangerShare: 0, dangerCap: 0, bidFactor: 0.55, bidStep: 10,
     strategic: false, blocksSets: false, landingAware: false, jail: 'roll',
     build: 'rich-only', buildBuffer: 300, smartDebt: false, smartUnmortgage: false,
-    tradeReserve: 450, tradeTolerance: -35, tradeMinBenefit: 5,
+    tradeReserve: 450, tradeTolerance: -35, humanTradeTolerance: -35, tradeMinBenefit: 5,
     setProgress: 0.2, setBonus: 0.52, rivalSetPenalty: 0.05, tradeEnvy: 0, tradesStations: false,
   },
   medium: {
     baseReserve: 290, dangerShare: 0, dangerCap: 0, bidFactor: 0.9, bidStep: 10,
     strategic: true, blocksSets: false, landingAware: false, jail: 'pay-when-rich',
     build: 'yield', buildBuffer: 100, smartDebt: false, smartUnmortgage: false,
-    tradeReserve: 280, tradeTolerance: 0, tradeMinBenefit: 20,
-    setProgress: 0.35, setBonus: 0.85, rivalSetPenalty: 0.12, tradeEnvy: 0, tradesStations: false,
+    tradeReserve: 280, tradeTolerance: 20, humanTradeTolerance: 0, tradeMinBenefit: 40,
+    setProgress: 0.35, setBonus: 0.7, rivalSetPenalty: 0.12, tradeEnvy: 0, tradesStations: false,
   },
   hard: {
     baseReserve: 150, dangerShare: 0.4, dangerCap: 300, bidFactor: 1.15, bidStep: 20,
     strategic: true, blocksSets: true, landingAware: true, jail: 'smart',
     build: 'three-houses', buildBuffer: 50, smartDebt: true, smartUnmortgage: true,
-    tradeReserve: 220, tradeTolerance: 5, tradeMinBenefit: 20,
+    tradeReserve: 220, tradeTolerance: -15, humanTradeTolerance: 15, tradeMinBenefit: 5,
     setProgress: 0.38, setBonus: 0.95, rivalSetPenalty: 0.15, tradeEnvy: 0.25, tradesStations: false,
   },
   expert: {
     baseReserve: 100, dangerShare: 0.6, dangerCap: 450, bidFactor: 1.3, bidStep: 25,
     strategic: true, blocksSets: true, landingAware: true, jail: 'smart',
     build: 'three-houses', buildBuffer: 0, smartDebt: true, smartUnmortgage: true,
-    tradeReserve: 200, tradeTolerance: 0, tradeMinBenefit: 15,
+    tradeReserve: 200, tradeTolerance: -20, humanTradeTolerance: 25, tradeMinBenefit: 5,
     setProgress: 0.4, setBonus: 1.0, rivalSetPenalty: 0.12, tradeEnvy: 0.5, tradesStations: true,
   },
 };

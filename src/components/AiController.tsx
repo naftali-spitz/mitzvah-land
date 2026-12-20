@@ -14,6 +14,14 @@ export function AiController() {
       const current = useGameStore.getState();
       const next = chooseAiAction(current);
       if (!next) return;
+      if (next.why) {
+        const actorId = 'playerId' in next ? next.playerId : current.players[current.activePlayerIndex]?.id;
+        const actor = current.players.find(p => p.id === actorId);
+        if (actor) {
+          current.addLog({ he: `🤖 ${actor.name}: ${next.why.he}`, en: `🤖 ${actor.name}: ${next.why.en}` });
+          current.setBotNote({ playerId: actor.id, ...next.why });
+        }
+      }
       switch (next.type) {
         case 'roll':
           playSfx('diceRoll', current.settings.sound);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { movementTiming } from "../engine/movement";
+import { AI_LEVEL_LABELS } from "../engine/aiProfile";
 import { useGameStore } from "../store/gameStore";
 import { Board } from "./Board";
 import { Dice } from "./Dice";
@@ -135,7 +136,7 @@ export function GameScreen() {
                       {pl.token}
                     </span>
                     <div>
-                      <b>{pl.name} {pl.isComputer && <span className="bot-tag">🤖 {label("מחשב", "BOT")}</span>}</b>
+                      <b>{pl.name} {pl.isComputer && <span className="bot-tag">🤖 {label(AI_LEVEL_LABELS[pl.aiDifficulty ?? "medium"].he, AI_LEVEL_LABELS[pl.aiDifficulty ?? "medium"].en)}</span>}</b>
                       <div className="player-balance">
                         <Money value={pl.money} />
                         {s.transactionQueue[0]?.from === pl.id && (
@@ -222,7 +223,11 @@ export function GameScreen() {
               <span>⚄</span>
               {p.isComputer ? shortLabel("המחשב משחק...", "COMPUTER PLAYING...") : shortLabel("גלגל קוביות", "ROLL DICE")}
             </button>
-            <div className="phase-note">{phaseText(s.phase, s.lang)}</div>
+            {p.isComputer && s.botNote?.playerId === p.id ? (
+              <div className="phase-note bot-note">💭 {label(s.botNote.he, s.botNote.en)}</div>
+            ) : (
+              <div className="phase-note">{phaseText(s.phase, s.lang)}</div>
+            )}
             {s.settings.freeParkingJackpot && s.freeParkingPot > 0 && (
               <div className="jackpot">
                 🅿 {label("קופה", "JACKPOT")} <Money value={s.freeParkingPot} />

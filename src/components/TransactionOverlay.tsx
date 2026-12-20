@@ -8,7 +8,9 @@ import { CurrencyIcon } from "./CurrencyIcon";
 const DISPLAY_MS = 1450;
 
 export function TransactionOverlay() {
-  const transaction = useGameStore((state) => state.transactionQueue[0]);
+  const transaction = useGameStore((state) =>
+    state.phase === "GAME_OVER" ? undefined : state.transactionQueue[0],
+  );
   const players = useGameStore((state) => state.players);
   const lang = useGameStore((state) => state.lang);
   const dismiss = useGameStore((state) => state.dismissTransaction);

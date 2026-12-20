@@ -101,7 +101,23 @@ export function computerAcceptsTrade(s: TradeSnapshot, fromId: string, d: TradeD
   const computer = s.players.find(p => p.id === d.targetId);
   if (!computer?.isComputer) return false;
   const benefit = tradeBenefit(s, fromId, d, computer.id);
-  return benefit >= profileOf(computer).tradeTolerance && computer.money - d.requestCash + d.offerCash >= 0;
+  const profile = profileOf(computer);
+  const fromBot = s.players.find(p => p.id === fromId)?.isComputer;
+  return benefit >= (fromBot ? profile.tradeTolerance : profile.humanTradeTolerance) && computer.money - d.requestCash + d.offerCash >= 0;
+}
+
+/** Cooldown keys that stop bots from flooding a human with trade offers. */
+export const offerPairKey = (botId: string, humanId: string) => `offer:${botId}:${humanId}`;
+export const offerToKey = (humanId: string) => `offer-to:${humanId}`;
+
+/** True when a bot may send a trade offer to this human now. */
+export function mayOfferToHuman(s: TradeSnapshot, botId: string, humanId: string): boolean {
+  const cooldown = s.tradeCooldowns ?? {};
+  const alive = s.players.filter(p => !p.bankrupt).length;
+  const sinceThisBot = s.turnNumber - (cooldown[offerPairKey(botId, humanId)] ?? -1000);
+  const sinceAnyBot = s.turnNumber - (cooldown[offerToKey(humanId)] ?? -1000);
+  // Each bot waits about four rounds; all bots together send at most one offer every two rounds.
+  return sinceThisBot >= alive * 4 && sinceAnyBot >= alive * 2;
 }
 
 export function tradeKey(fromId: string, d: TradeDraft): string {
@@ -125,6 +141,7 @@ export function proposeComputerTrade(s: TradeSnapshot, botId: string): TradeDraf
     for (const requested of spaces) {
       const target = otherPlayers.find(p => s.ownership[requested.id]?.ownerId === p.id);
       if (!target || !tradableSpace(requested.id, target.id, s.ownership)) continue;
+      if (!target.isComputer && !mayOfferToHuman(s, botId, target.id)) continue;
       const choices: (Space | undefined)[] = [undefined, ...ownProperties.filter(sp => !spaces.some(x => x.id === sp.id))];
       for (const offer of choices) {
         // Cash offers and exchanges are both considered; preserve money for building.

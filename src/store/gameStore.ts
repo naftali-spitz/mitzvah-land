@@ -25,7 +25,7 @@ import type {
   TradeDraft,
 } from "../types/game";
 import { UX, localized } from "../data/ux";
-import { afterTradeOwnership, computerAcceptsTrade, tradeKey, validateTrade, type PendingTrade } from "../engine/trades";
+import { afterTradeOwnership, computerAcceptsTrade, tradeKey, offerPairKey, offerToKey, validateTrade, type PendingTrade } from "../engine/trades";
 import { movementTiming } from "../engine/movement";
 
 interface Settings {
@@ -90,6 +90,9 @@ interface GameState {
   proposeTrade: (draft: TradeDraft) => "accepted" | "declined" | "pending" | "invalid";
   respondToTrade: (accept: boolean) => boolean;
   addLog: (text: string | Localized) => void;
+  /** Why the computer made its last notable move, shown under its dice while it plays. */
+  botNote?: { playerId: string } & Localized;
+  setBotNote: (note?: { playerId: string } & Localized) => void;
   dismissTransaction: () => void;
 }
 
@@ -196,6 +199,7 @@ export const useGameStore = create<GameState>()(
         tradeCooldowns: {},
         settings: defaults,
         setupLang: (lang) => set({ lang }),
+        setBotNote: (note) => set({ botNote: note }),
         addLog: (value) =>
           set((s) => ({
             logs: [{
@@ -244,6 +248,7 @@ export const useGameStore = create<GameState>()(
             pendingTrade: undefined,
             tradeAttemptedTurn: {},
             tradeCooldowns: {},
+            botNote: undefined,
             settings: {
               ...defaults,
               ...settings,
@@ -266,6 +271,7 @@ export const useGameStore = create<GameState>()(
             pendingTrade: undefined,
             tradeAttemptedTurn: {},
             tradeCooldowns: {},
+            botNote: undefined,
           }),
         rollDice: (forced) => {
           const s = get();
@@ -1019,6 +1025,8 @@ export const useGameStore = create<GameState>()(
               debt: undefined,
               winnerId: alive[0].id,
               phase: "GAME_OVER",
+              // Money pop-ups left in the queue would cover the winner screen.
+              transactionQueue: [],
             });
             return;
           }
@@ -1035,6 +1043,7 @@ export const useGameStore = create<GameState>()(
             consecutiveDoubles: 0,
             lastRollWasDouble: false,
             turnNumber: s.turnNumber + 1,
+            botNote: undefined,
           });
           get().addLog(localized(`${p.name} פשט רגל`, `${p.name} went bankrupt`));
         },
@@ -1056,7 +1065,14 @@ export const useGameStore = create<GameState>()(
             if (state.tradeAttemptedTurn?.[from.id] === state.turnNumber) return "invalid";
             set({
               tradeAttemptedTurn: { ...(state.tradeAttemptedTurn ?? {}), [from.id]: state.turnNumber },
-              tradeCooldowns: { ...(state.tradeCooldowns ?? {}), [tradeKey(from.id, draft)]: state.turnNumber },
+              tradeCooldowns: {
+                ...(state.tradeCooldowns ?? {}),
+                [tradeKey(from.id, draft)]: state.turnNumber,
+                ...(to.isComputer ? {} : {
+                  [offerPairKey(from.id, to.id)]: state.turnNumber,
+                  [offerToKey(to.id)]: state.turnNumber,
+                }),
+              },
             });
           }
           if (to.isComputer) {
@@ -1103,6 +1119,7 @@ export const useGameStore = create<GameState>()(
             consecutiveDoubles: 0,
             lastRollWasDouble: false,
             turnNumber: s.turnNumber + 1,
+            botNote: undefined,
           });
         },
       };

@@ -55,7 +55,7 @@ describe('difficulty levels', () => {
       game.players[0] = { ...bot(level as 'medium'), aiDifficulty: level, money: 300 };
       game.pendingSpaceId = 'mea-shearim';
       game.ownership = { 'bnei-brak': own('p2') };
-      expect(chooseAiAction(game)).toEqual({ type: expected });
+      expect(chooseAiAction(game)).toMatchObject({ type: expected });
     }
   });
 
@@ -73,12 +73,12 @@ describe('difficulty levels', () => {
   it('smart bots stay in Traffic once the board is dangerous, but leave early in the game', () => {
     const early = snapshot('hard', 'WAITING_FOR_ROLL');
     early.players[0] = { ...early.players[0], inJail: true };
-    expect(chooseAiAction(early)).toEqual({ type: 'pay-jail' });
+    expect(chooseAiAction(early)).toMatchObject({ type: 'pay-jail' });
 
     const late = snapshot('hard', 'WAITING_FOR_ROLL');
     late.players[0] = { ...late.players[0], inJail: true };
     late.ownership = { 'old-city': own('p2', 3) };
-    expect(chooseAiAction(late)).toEqual({ type: 'roll' });
+    expect(chooseAiAction(late)).toMatchObject({ type: 'roll', why: { en: expect.stringContaining('Staying in Traffic') } });
   });
 
   it('easy never pays to leave Traffic', () => {
@@ -98,7 +98,7 @@ describe('difficulty levels', () => {
       'tiberias': own('p1'),         // mortgage 50, does not cover 60
       'ashdod': own('p1'),           // mortgage 70, covers 60
     };
-    expect(chooseAiAction(game)).toEqual({ type: 'mortgage', spaceId: 'ashdod' });
+    expect(chooseAiAction(game)).toMatchObject({ type: 'mortgage', spaceId: 'ashdod' });
   });
 
   it('expert builds up to three houses before going further', () => {
@@ -111,5 +111,17 @@ describe('difficulty levels', () => {
     const action = chooseAiAction(game);
     expect(action?.type).toBe('build');
     expect(['akko', 'kinneret', 'caesarea']).toContain((action as { spaceId: string }).spaceId);
+  });
+});
+
+describe('explaining bot moves', () => {
+  it('names the rival when a bot buys to block a set', () => {
+    const game = snapshot('expert', 'PROPERTY_DECISION');
+    game.pendingSpaceId = 'mea-shearim';
+    game.ownership = { 'bnei-brak': { ownerId: 'p2', houses: 0, mortgaged: false } };
+    expect(chooseAiAction(game)).toMatchObject({ type: 'buy', why: { en: 'Buying Mea Shearim to stop Human completing the set' } });
+  });
+  it('gives no reason for routine moves', () => {
+    expect(chooseAiAction(snapshot('expert', 'WAITING_FOR_ROLL'))).toEqual({ type: 'roll' });
   });
 });

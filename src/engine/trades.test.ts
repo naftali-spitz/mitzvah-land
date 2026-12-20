@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterTradeOwnership, computerAcceptsTrade, proposeComputerTrade, tradeBenefit, tradableSpace, validateTrade } from './trades';
+import { afterTradeOwnership, computerAcceptsTrade, mayOfferToHuman, offerPairKey, offerToKey, proposeComputerTrade, tradeBenefit, tradableSpace, validateTrade } from './trades';
 import type { Player } from '../types/game';
 const human: Player = { id: 'p1', name: 'Human', token: '🍞', color: '#111', money: 1500, position: 0, inJail: false, jailTurns: 0, bankrupt: false, getOutCards: 0 };
 const bot: Player = { ...human, id: 'p2', name: 'Bot', isComputer: true, aiDifficulty: 'medium' };
@@ -48,5 +48,29 @@ describe('AI negotiations and trade rules', () => {
     const next = proposeComputerTrade({ ...state, tradeCooldowns: { [key]: 10 } }, 'p2');
     expect(next === undefined || next.requestPropertyId === offer?.requestPropertyId).toBe(true);
     if (next) expect(next.offerPropertyId).not.toBe(offer?.offerPropertyId);
+  });
+});
+
+describe('bots and human trade partners', () => {
+  const expert: Player = { ...bot, id: 'p3', name: 'Expert', aiDifficulty: 'expert' };
+  const otherBot: Player = { ...bot, id: 'p4', name: 'Other bot', aiDifficulty: 'medium' };
+  it('expert is generous with other bots but strict with humans', () => {
+    // A lopsided deal: Expert gives a lot for a little cash.
+    const ownership = { 'bnei-brak': own('p3') };
+    const draft = { targetId: 'p3', requestPropertyId: 'bnei-brak', offerCash: 70, requestCash: 0 };
+    const fromBot = { players: [otherBot, expert], ownership, turnNumber: 3 };
+    const fromHuman = { players: [human, expert], ownership, turnNumber: 3 };
+    expect(computerAcceptsTrade(fromBot, 'p4', draft)).toBe(true);
+    expect(computerAcceptsTrade(fromHuman, 'p1', draft)).toBe(false);
+  });
+  it('limits how often bots send offers to a human', () => {
+    const players = [human, bot, expert];
+    const base = { players, ownership: {}, turnNumber: 20 };
+    expect(mayOfferToHuman(base, 'p2', 'p1')).toBe(true);
+    // Another bot offered last turn: everyone waits.
+    expect(mayOfferToHuman({ ...base, tradeCooldowns: { [offerToKey('p1')]: 19 } }, 'p2', 'p1')).toBe(false);
+    // This bot offered 8 turns ago (under 4 rounds of 3 players): still waiting.
+    expect(mayOfferToHuman({ ...base, tradeCooldowns: { [offerPairKey('p2', 'p1')]: 12 } }, 'p2', 'p1')).toBe(false);
+    expect(mayOfferToHuman({ ...base, tradeCooldowns: { [offerPairKey('p2', 'p1')]: 5 } }, 'p2', 'p1')).toBe(true);
   });
 });

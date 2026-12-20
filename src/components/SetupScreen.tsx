@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useGameStore } from "../store/gameStore";
 import type { Lang, Player } from "../types/game";
 import { CurrencyIcon } from "./CurrencyIcon";
-import { AI_LEVELS } from "../engine/aiProfile";
+import { AI_LEVEL_LABELS, AI_LEVELS } from "../engine/aiProfile";
 
 const TOKENS = ["🍞", "🍷", "🍎", "🫒", "🚌", "🎒", "🥾", "🏠", "✡", "📚"];
 const COLORS = ["#c64c48", "#3575b6", "#4f9a66", "#d39d34", "#8c5bb5", "#df6b9b"];
@@ -187,10 +187,9 @@ export function SetupScreen() {
                           difficulties: setAt(setup.difficulties, i, event.target.value as Difficulty),
                         })}
                       >
-                        <option value="easy">{label("קל", "Easy")}</option>
-                        <option value="medium">{label("בינוני", "Medium")}</option>
-                        <option value="hard">{label("קשה", "Hard")}</option>
-                        <option value="expert">{label("מומחה", "Expert")}</option>
+                        {AI_LEVELS.map(level => (
+                          <option key={level} value={level}>{label(AI_LEVEL_LABELS[level].he, AI_LEVEL_LABELS[level].en)}</option>
+                        ))}
                       </select>
                     )}
                   </div>

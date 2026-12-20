@@ -5,13 +5,18 @@ import {
   difficultyOf, heatOf, profileOf, reserveFor, setSituation, stationSpaces, unownedLots, worstRivalRent,
   type AiProfile,
 } from './aiProfile';
-import type { AuctionState, Card, Debt, GamePhase, Ownership, Player, Space, TradeDraft } from '../types/game';
+import type { AuctionState, Card, Debt, GamePhase, Localized, Ownership, Player, Space, TradeDraft } from '../types/game';
 
-export type AiAction =
+/** `why` explains a notable choice to the people at the table; routine moves have none. */
+export type AiAction = (
   | { type: 'roll' | 'pay-jail' | 'use-card' | 'buy' | 'auction' | 'dismiss-card' | 'settle' | 'bankrupt' | 'end' | 'finish-auction' }
   | { type: 'offer-trade'; draft: TradeDraft }
   | { type: 'bid' | 'pass'; playerId: string; amount?: number }
-  | { type: 'mortgage' | 'sell-building' | 'build' | 'unmortgage'; spaceId: string };
+  | { type: 'mortgage' | 'sell-building' | 'build' | 'unmortgage'; spaceId: string }
+) & { why?: Localized };
+
+const why = (he: string, en: string): Localized => ({ he, en });
+const nameOf = (players: Player[], id?: string) => players.find(p => p.id === id)?.name ?? '';
 
 export interface AiSnapshot {
   phase: GamePhase;
@@ -72,7 +77,13 @@ function chooseAuctionAction(state: AiSnapshot): AiAction | null {
     const cap = lot ? maximumBid(nextBot, lot, state) : 0;
     if (cap >= minimum) {
       const step = Math.max(10, profileOf(nextBot).bidStep);
-      return { type: 'bid', playerId: nextBot.id, amount: Math.min(cap, auction.highestBid + step) };
+      const bid: AiAction = { type: 'bid', playerId: nextBot.id, amount: Math.min(cap, auction.highestBid + step) };
+      const situation = lot ? setSituation(lot, nextBot.id, state.ownership) : undefined;
+      if (lot && situation?.blocksRival && profileOf(nextBot).blocksSets) {
+        const rival = nameOf(state.players, situation.rivalId);
+        bid.why = why(`מציע על ${lot.name.he} כדי לחסום את ${rival}`, `Bidding on ${lot.name.en} to block ${rival}'s set`);
+      }
+      return bid;
     }
     return { type: 'pass', playerId: nextBot.id };
   }
@@ -96,10 +107,16 @@ function chooseJailAction(player: Player, profile: AiProfile, state: AiSnapshot,
     return player.money >= reserve + JAIL_FINE ? { type: 'pay-jail' } : { type: 'roll' };
   }
   // Smart: hurry out while there is still land to buy; stay put once the board is full of rent.
-  const wantsOut = unownedLots(state.ownership) >= 6 && !boardIsDangerous(player, state);
-  if (!wantsOut) return { type: 'roll' };
-  if (player.getOutCards > 0) return { type: 'use-card' };
-  return player.money >= reserve + JAIL_FINE ? { type: 'pay-jail' } : { type: 'roll' };
+  const dangerous = boardIsDangerous(player, state);
+  const wantsOut = unownedLots(state.ownership) >= 6 && !dangerous;
+  if (!wantsOut) {
+    return dangerous
+      ? { type: 'roll', why: why('נשאר בפקק — הלוח מסוכן מדי כרגע', 'Staying in Traffic — the board is too dangerous right now') }
+      : { type: 'roll' };
+  }
+  const leaving = why('יוצא מהפקק מהר כדי להמשיך לקנות נכסים', 'Leaving Traffic early to keep buying land');
+  if (player.getOutCards > 0) return { type: 'use-card', why: leaving };
+  return player.money >= reserve + JAIL_FINE ? { type: 'pay-jail', why: leaving } : { type: 'roll' };
 }
 
 function choosePurchase(player: Player, profile: AiProfile, state: AiSnapshot, reserve: number): AiAction {
@@ -107,11 +124,22 @@ function choosePurchase(player: Player, profile: AiProfile, state: AiSnapshot, r
   if (!space?.price) return { type: 'auction' };
   const situation = setSituation(space, player.id, state.ownership);
   let keep = reserve;
-  if (profile.strategic && situation.completesOwn) keep = Math.round(reserve * 0.3);
-  else if (profile.blocksSets && situation.blocksRival) keep = Math.round(reserve * 0.3);
-  else if (profile.strategic && groupImportance(space, player, state) > 1) keep = Math.floor(reserve / 2);
-  else if (profile.landingAware && heatOf(space, profile) > 1.05) keep = Math.round(reserve * 0.75);
-  return player.money >= space.price + keep ? { type: 'buy' } : { type: 'auction' };
+  let reason: Localized | undefined;
+  if (profile.strategic && situation.completesOwn) {
+    keep = Math.round(reserve * 0.3);
+    reason = why(`קונה את ${space.name.he} ומשלים את הקבוצה`, `Buying ${space.name.en} to complete the set`);
+  } else if (profile.blocksSets && situation.blocksRival) {
+    keep = Math.round(reserve * 0.3);
+    const rival = nameOf(state.players, situation.rivalId);
+    reason = why(`קונה את ${space.name.he} כדי לחסום את ${rival}`, `Buying ${space.name.en} to stop ${rival} completing the set`);
+  } else if (profile.strategic && groupImportance(space, player, state) > 1) {
+    keep = Math.floor(reserve / 2);
+  } else if (profile.landingAware && heatOf(space, profile) > 1.05) {
+    keep = Math.round(reserve * 0.75);
+    reason = why(`קונה את ${space.name.he} — נוחתים שם הרבה`, `Buying ${space.name.en} — players land there a lot`);
+  }
+  if (player.money < space.price + keep) return { type: 'auction' };
+  return reason ? { type: 'buy', why: reason } : { type: 'buy' };
 }
 
 /** What a lot is worth keeping when the bot has to raise cash: low values are given up first. */
@@ -154,8 +182,11 @@ function chooseDebtAction(player: Player, profile: AiProfile, state: AiSnapshot,
     .sort((a, b) => a.value - b.value);
   const loose = scored.filter(x => x.value < 1000);
   if (loose.length) {
-    const covering = loose.find(x => (x.space.mortgage ?? 0) >= shortfall);
-    return { type: 'mortgage', spaceId: (covering ?? loose[0]).space.id };
+    const pick = (loose.find(x => (x.space.mortgage ?? 0) >= shortfall) ?? loose[0]).space;
+    return {
+      type: 'mortgage', spaceId: pick.id,
+      why: why(`ממשכן את ${pick.name.he}, הנכס הכי פחות חשוב לו`, `Mortgaging ${pick.name.en}, its least useful lot`),
+    };
   }
   if (scored.length) return { type: 'mortgage', spaceId: scored[0].space.id };
   // Sell the house whose loss costs the least rent for each Zuz it brings back.
@@ -224,10 +255,18 @@ export function chooseAiAction(state: AiSnapshot): AiAction | null {
     const unmortgage = chooseUnmortgage(player, profile, state, reserve);
     // A mortgaged lot inside a full set blocks building on the whole set, so smart bots free it first.
     if (unmortgage && profile.smartUnmortgage && ownsGroup(player.id, unmortgage.group, state.ownership)) {
-      return { type: 'unmortgage', spaceId: unmortgage.id };
+      return {
+        type: 'unmortgage', spaceId: unmortgage.id,
+        why: why(`פודה את ${unmortgage.name.he} כדי לבנות על הקבוצה`, `Unmortgaging ${unmortgage.name.en} so it can build on the set`),
+      };
     }
     const build = chooseBuild(player, profile, state, reserve);
-    if (build) return { type: 'build', spaceId: build.id };
+    if (build) {
+      const rushing = profile.build === 'three-houses' && (state.ownership[build.id]?.houses ?? 0) < 3;
+      return rushing
+        ? { type: 'build', spaceId: build.id, why: why(`בונה ב${build.name.he} — עד 3 בתים השכירות קופצת הכי הרבה`, `Building on ${build.name.en} — rent jumps most up to 3 houses`) }
+        : { type: 'build', spaceId: build.id };
+    }
     if (unmortgage && difficultyOf(player) !== 'easy') return { type: 'unmortgage', spaceId: unmortgage.id };
     if (state.tradeAttemptedTurn?.[player.id] !== (state.turnNumber ?? 1)) {
       const draft = proposeComputerTrade({ ...state, turnNumber: state.turnNumber ?? 1 }, player.id);
