@@ -38,6 +38,18 @@ React + TypeScript + Vite + Zustand + Framer Motion + CSS/SVG. Game state is sav
 - local autosave
 - game activity log and in-game rule guide
 
+## Computer players
+Each computer seat has one of four levels (set in `src/engine/aiProfile.ts`):
+
+| Level | How it plays |
+|---|---|
+| Easy | Keeps a big cash cushion, bids low, never pays to leave Traffic, builds only when rich, accepts generous trades |
+| Medium | Values set progress, builds where rent per Zuz is best, pays to leave Traffic when it has spare cash |
+| Hard | Keeps cash for the worst rent on the board, buys/bids to block rival sets, knows orange and red are landed on most, rushes to 3 houses, stays in Traffic late in the game, raises debt money with the least damage |
+| Expert | Everything Hard does, but bids harder, keeps a reserve that grows with board danger, trades for transport hubs, and offers deals that help the other side least |
+
+`npm run simulate` plays a league of Easy/Medium/Hard/Expert bots in every seating order and prints how often each level wins (`SIM_GAMES=960 npm run simulate` for more games).
+
 ## Architecture
 - `src/data/` — board and card content
 - `src/engine/` — pure rule calculations

@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useGameStore } from "../store/gameStore";
 import type { Lang, Player } from "../types/game";
 import { CurrencyIcon } from "./CurrencyIcon";
+import { AI_LEVELS } from "../engine/aiProfile";
 
 const TOKENS = ["🍞", "🍷", "🍎", "🫒", "🚌", "🎒", "🥾", "🏠", "✡", "📚"];
 const COLORS = ["#c64c48", "#3575b6", "#4f9a66", "#d39d34", "#8c5bb5", "#df6b9b"];
@@ -44,7 +45,7 @@ function savedPreferences(): SetupPreferences {
         !saved.chosen.every(value => TOKENS.includes(value)) ||
         new Set(saved.chosen).size !== 6 ||
         !saved.seatTypes.every(value => value === "human" || value === "computer") ||
-        !saved.difficulties.every(value => value === "easy" || value === "medium" || value === "hard")) return defaultSetup;
+        !saved.difficulties.every(value => AI_LEVELS.includes(value))) return defaultSetup;
     return {
       count: saved.count!,
       names: saved.names,
@@ -189,6 +190,7 @@ export function SetupScreen() {
                         <option value="easy">{label("קל", "Easy")}</option>
                         <option value="medium">{label("בינוני", "Medium")}</option>
                         <option value="hard">{label("קשה", "Hard")}</option>
+                        <option value="expert">{label("מומחה", "Expert")}</option>
                       </select>
                     )}
                   </div>

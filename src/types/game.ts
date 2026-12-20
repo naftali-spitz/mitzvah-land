@@ -48,7 +48,7 @@ export interface Space {
   buildingCost?: number;
   tax?: number;
 }
-export type AiDifficulty = 'easy' | 'medium' | 'hard';
+export type AiDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export interface Player {
   isComputer?: boolean;
   aiDifficulty?: AiDifficulty;
