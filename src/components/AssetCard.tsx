@@ -4,7 +4,7 @@ import { calculateRent, groupSpaces, ownsGroup } from "../engine/rules";
 import { useGameStore } from "../store/gameStore";
 import type { Space } from "../types/game";
 import { CurrencyIcon } from "./CurrencyIcon";
-import { Modal, Money, ui } from "./ui";
+import { Modal, Money, ui, FactLine } from "./ui";
 
 export function AssetInformation({ space }: { space: Space }) {
   const s = useGameStore();
@@ -105,6 +105,8 @@ export function AssetInformation({ space }: { space: Space }) {
           <strong className="mortgage-alert">⚠ {ux("mortgage", s.lang)}</strong>
         )}
       </section>
+
+      <FactLine fact={space.fact} lang={s.lang} />
 
       <div className="asset-facts">
         <div>

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { useGameStore } from "../store/gameStore";
+import { ROUND_LIMIT_OPTIONS, START_BONUS_OPTIONS, STARTING_CASH_OPTIONS, useGameStore } from "../store/gameStore";
 import type { Lang, Player } from "../types/game";
 import { CurrencyIcon } from "./CurrencyIcon";
+import { AI_LEVEL_LABELS, AI_LEVELS } from "../engine/aiProfile";
+import { useInstallPrompt } from "../pwa";
+import { playSfx, setSfxVolume, unlockSfx } from "../audio/sfx";
 
 const TOKENS = ["🍞", "🍷", "🍎", "🫒", "🚌", "🎒", "🥾", "🏠", "✡", "📚"];
 const COLORS = ["#c64c48", "#3575b6", "#4f9a66", "#d39d34", "#8c5bb5", "#df6b9b"];
@@ -18,6 +21,10 @@ interface SetupPreferences {
   difficulties: Difficulty[];
   freeParking: boolean;
   fast: boolean;
+  startingCash: number;
+  startBonus: number;
+  doubleOnStart: boolean;
+  roundLimit: number;
 }
 
 const defaultSetup: SetupPreferences = {
@@ -28,7 +35,13 @@ const defaultSetup: SetupPreferences = {
   difficulties: Array(6).fill("medium"),
   freeParking: false,
   fast: false,
+  startingCash: 1500,
+  startBonus: 200,
+  doubleOnStart: false,
+  roundLimit: 0,
 };
+const pick = (value: unknown, options: number[], fallback: number) =>
+  typeof value === "number" && options.includes(value) ? value : fallback;
 
 function savedPreferences(): SetupPreferences {
   try {
@@ -44,7 +57,7 @@ function savedPreferences(): SetupPreferences {
         !saved.chosen.every(value => TOKENS.includes(value)) ||
         new Set(saved.chosen).size !== 6 ||
         !saved.seatTypes.every(value => value === "human" || value === "computer") ||
-        !saved.difficulties.every(value => value === "easy" || value === "medium" || value === "hard")) return defaultSetup;
+        !saved.difficulties.every(value => AI_LEVELS.includes(value))) return defaultSetup;
     return {
       count: saved.count!,
       names: saved.names,
@@ -53,6 +66,10 @@ function savedPreferences(): SetupPreferences {
       difficulties: saved.difficulties,
       freeParking: !!saved.freeParking,
       fast: !!saved.fast,
+      startingCash: pick(saved.startingCash, STARTING_CASH_OPTIONS, defaultSetup.startingCash),
+      startBonus: pick(saved.startBonus, START_BONUS_OPTIONS, defaultSetup.startBonus),
+      doubleOnStart: !!saved.doubleOnStart,
+      roundLimit: pick(saved.roundLimit, ROUND_LIMIT_OPTIONS, defaultSetup.roundLimit),
     };
   } catch {
     return defaultSetup;
@@ -63,6 +80,8 @@ export function SetupScreen() {
   const { lang, setupLang, newGame } = useGameStore();
   const soundEnabled = useGameStore(state => state.settings.sound);
   const reducedMotion = useGameStore(state => state.settings.reducedMotion);
+  const install = useInstallPrompt();
+  const volume = useGameStore(state => state.settings.volume ?? 0.8);
   const motionPreference = useReducedMotion();
   const [setup, setSetup] = useState(savedPreferences);
   const [tokenPicker, setTokenPicker] = useState<number | null>(null);
@@ -186,9 +205,9 @@ export function SetupScreen() {
                           difficulties: setAt(setup.difficulties, i, event.target.value as Difficulty),
                         })}
                       >
-                        <option value="easy">{label("קל", "Easy")}</option>
-                        <option value="medium">{label("בינוני", "Medium")}</option>
-                        <option value="hard">{label("קשה", "Hard")}</option>
+                        {AI_LEVELS.map(level => (
+                          <option key={level} value={level}>{label(AI_LEVEL_LABELS[level].he, AI_LEVEL_LABELS[level].en)}</option>
+                        ))}
                       </select>
                     )}
                   </div>
@@ -217,17 +236,52 @@ export function SetupScreen() {
                 <label className="check">
                   <input type="checkbox" checked={setup.freeParking}
                     onChange={event => patch({ freeParking: event.target.checked })} />
-                  {label("קופת חניה חופשית", "Free Parking jackpot")}
+                  {label("קופת חניה חופשית (חשבונות וצדקה)", "Free Parking jackpot (bills & tzedakah)")}
                 </label>
                 <label className="check">
-                  <input type="checkbox" checked={setup.fast}
-                    onChange={event => patch({ fast: event.target.checked })} />
-                  {label("מצב מהיר", "Fast mode")}
+                  <input type="checkbox" checked={setup.doubleOnStart}
+                    onChange={event => patch({ doubleOnStart: event.target.checked })} />
+                  {label("נחיתה בדיוק על ההתחלה — כפול", "Landing exactly on Start pays double")}
+                </label>
+                <label className="rule">
+                  <span>{label("כסף בהתחלה", "Starting cash")}</span>
+                  <select value={setup.startingCash} onChange={event => patch({ startingCash: Number(event.target.value) })}>
+                    {STARTING_CASH_OPTIONS.map(v => <option key={v} value={v}>{v.toLocaleString()}</option>)}
+                  </select>
+                </label>
+                <label className="rule">
+                  <span>{label("מענק במעבר בהתחלה", "Passing Start pays")}</span>
+                  <select value={setup.startBonus} onChange={event => patch({ startBonus: Number(event.target.value) })}>
+                    {START_BONUS_OPTIONS.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
+                <label className="rule">
+                  <span>{label("אורך המשחק", "Game length")}</span>
+                  <select value={setup.roundLimit} onChange={event => patch({ roundLimit: Number(event.target.value) })}>
+                    {ROUND_LIMIT_OPTIONS.map(v => (
+                      <option key={v} value={v}>
+                        {v === 0
+                          ? label("עד שנשאר שחקן אחד", "Until one player is left")
+                          : label(`${v} סיבובים — העשיר מנצח`, `${v} rounds — richest wins`)}
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label className="check">
                   <input type="checkbox" checked={soundEnabled}
                     onChange={event => useGameStore.getState().setSoundEnabled(event.target.checked)} />
                   {label("צלילים", "Sound effects")}
+                </label>
+                <label className="rule">
+                  <span>{label("עוצמת קול", "Volume")}</span>
+                  <input type="range" min={0} max={100} step={5} value={Math.round(volume * 100)} disabled={!soundEnabled}
+                    aria-valuetext={`${Math.round(volume * 100)}%`}
+                    onChange={event => {
+                      const value = Number(event.target.value) / 100;
+                      useGameStore.getState().setVolume(value);
+                      setSfxVolume(value);
+                    }}
+                    onPointerUp={() => { unlockSfx(); playSfx("yourTurn", soundEnabled); }} />
                 </label>
                 <label className="check">
                   <input type="checkbox" checked={reducedMotion}
@@ -244,7 +298,10 @@ export function SetupScreen() {
             type="button" className="primary huge setup-start"
             onClick={() => newGame(players, {
               freeParkingJackpot: setup.freeParking,
-              fastMode: setup.fast,
+              startingCash: setup.startingCash,
+              startBonus: setup.startBonus,
+              doubleOnStart: setup.doubleOnStart,
+              roundLimit: setup.roundLimit,
               sound: soundEnabled,
               reducedMotion,
             })}
@@ -255,6 +312,14 @@ export function SetupScreen() {
           <div className="setup-foot">
             <CurrencyIcon size={16} /> <strong>זוזים · ZUZIM</strong>
             <span>•</span> {label("משחק משפחתי ללא חשבון", "Local family game · no account")}
+            {install && (
+              <>
+                <span>•</span>
+                <button type="button" className="install-app" onClick={() => void install()}>
+                  ⬇ {label("התקן כאפליקציה", "Install as app")}
+                </button>
+              </>
+            )}
           </div>
         </section>
       </motion.div>

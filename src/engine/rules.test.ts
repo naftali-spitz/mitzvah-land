@@ -45,3 +45,14 @@ describe('Mitzvah Land rules',()=>{
     expect(canBuild('p1',board[3],own)).toBe(true);
   });
 });
+
+describe("game score", () => {
+  it("counts houses at full cost so building never lowers the score", async () => {
+    const { gameScore } = await import("./rules");
+    const player = { id: "p1", name: "A", token: "x", color: "#000", money: 500, position: 0, inJail: false, jailTurns: 0, bankrupt: false, getOutCards: 0 };
+    const before = gameScore(player, { "bnei-brak": { ownerId: "p1", houses: 0, mortgaged: false } });
+    const after = gameScore({ ...player, money: 450 }, { "bnei-brak": { ownerId: "p1", houses: 1, mortgaged: false } });
+    expect(before).toBe(560);
+    expect(after).toBe(before);
+  });
+});

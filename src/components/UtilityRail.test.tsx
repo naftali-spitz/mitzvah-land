@@ -28,7 +28,7 @@ describe("compact left utility rail", () => {
       const buttons = [...(nav?.querySelectorAll<HTMLButtonElement>("button.utility-button") ?? [])];
       expect(buttons).toHaveLength(6);
       expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual([
-        "Mute sound", "Game rules", "Game history", "Change language", "Fullscreen", "New game",
+        "Sound settings", "Game rules", "Game history", "Change language", "Fullscreen", "New game",
       ]);
       expect(buttons.every(b => b.querySelector("svg") && !b.textContent?.trim().includes("Game"))).toBe(true);
       await act(async () => buttons[0].click());
@@ -60,7 +60,7 @@ describe("compact left utility rail", () => {
         onNewGame: () => {},
       })));
       const buttons = [...host.querySelectorAll("button.utility-button")];
-      expect(buttons[0].getAttribute("aria-label")).toBe("הפעל צלילים");
+      expect(buttons[0].getAttribute("aria-label")).toBe("הגדרות צליל");
       expect(buttons[2].getAttribute("aria-pressed")).toBe("true");
       expect(buttons[4].getAttribute("aria-label")).toBe("צא ממסך מלא");
     } finally {

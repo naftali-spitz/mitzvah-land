@@ -7,6 +7,7 @@ import {
   canBuild,
   canMortgage,
   canSellBuilding,
+  gameScore,
   JAIL_FINE,
   START_SALARY,
 } from "../engine/rules";
@@ -20,19 +21,32 @@ import type {
   Localized,
   Ownership,
   Player,
+  PlayerStats,
   Space,
   Transaction,
   TradeDraft,
 } from "../types/game";
+import { emptyStats } from "../types/game";
 import { UX, localized } from "../data/ux";
-import { afterTradeOwnership, computerAcceptsTrade, tradeKey, validateTrade, type PendingTrade } from "../engine/trades";
+import { afterTradeOwnership, computerAcceptsTrade, tradeKey, offerPairKey, offerToKey, validateTrade, type PendingTrade } from "../engine/trades";
 import { movementTiming } from "../engine/movement";
 
-interface Settings {
+export interface Settings {
   freeParkingJackpot: boolean;
   auctions: boolean;
+  /** Old setting kept for saved games; game length now comes from roundLimit. */
   fastMode: boolean;
+  /** House rule: cash each player starts with. */
+  startingCash: number;
+  /** House rule: paid for passing Start. */
+  startBonus: number;
+  /** House rule: landing exactly on Start pays double. */
+  doubleOnStart: boolean;
+  /** House rule: the game ends after this many rounds and the richest player wins (0 = play to the end). */
+  roundLimit: number;
   sound: boolean;
+  /** Effects volume, 0 to 1. */
+  volume: number;
   reducedMotion: boolean;
 }
 interface GameState {
@@ -57,6 +71,14 @@ interface GameState {
   winnerId?: string;
   turnNumber: number;
   freeParkingPot: number;
+  /** Full rounds started (everyone has had a turn this many times, roughly). */
+  round: number;
+  stats: Record<string, PlayerStats>;
+  /** Rent each property has earned, for "best property". */
+  propertyRent: Record<string, number>;
+  /** Net worth of every player at the start and after each round. */
+  worthHistory: Record<string, number>[];
+  endReason?: "bankruptcy" | "rounds";
   pendingTrade?: PendingTrade;
   tradeAttemptedTurn: Record<string, number>;
   tradeCooldowns: Record<string, number>;
@@ -84,12 +106,16 @@ interface GameState {
   build: (spaceId: string) => void;
   sellBuilding: (spaceId: string) => void;
   setSoundEnabled: (enabled: boolean) => void;
+  setVolume: (volume: number) => void;
   settleDebt: () => void;
   declareBankruptcy: () => void;
   executeTrade: (draft: TradeDraft) => boolean;
   proposeTrade: (draft: TradeDraft) => "accepted" | "declined" | "pending" | "invalid";
   respondToTrade: (accept: boolean) => boolean;
   addLog: (text: string | Localized) => void;
+  /** Why the computer made its last notable move, shown under its dice while it plays. */
+  botNote?: { playerId: string } & Localized;
+  setBotNote: (note?: { playerId: string } & Localized) => void;
   dismissTransaction: () => void;
 }
 
@@ -105,15 +131,77 @@ const defaults: Settings = {
   freeParkingJackpot: false,
   auctions: true,
   fastMode: false,
+  startingCash: 1500,
+  startBonus: START_SALARY,
+  doubleOnStart: false,
+  roundLimit: 0,
   sound: true,
+  volume: 0.8,
   reducedMotion: false,
 };
+export const STARTING_CASH_OPTIONS = [1000, 1500, 2000, 2500];
+export const START_BONUS_OPTIONS = [100, 200, 300];
+export const ROUND_LIMIT_OPTIONS = [0, 40, 25, 15];
+const worthSnapshot = (players: Player[], ownership: Record<string, Ownership>) =>
+  Object.fromEntries(players.map((p) => [p.id, p.bankrupt ? 0 : gameScore(p, ownership)]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const activePlayers = (ps: Player[]) => ps.filter((p) => !p.bankrupt);
 
 export const useGameStore = create<GameState>()(
   persist(
-    (set, get) => {
+    (rawSet, get) => {
+      const bump = (playerId: string, key: keyof PlayerStats, amount = 1) =>
+        rawSet((st) => {
+          const current = st.stats?.[playerId] ?? emptyStats();
+          return { stats: { ...(st.stats ?? {}), [playerId]: { ...current, [key]: current[key] + amount } } };
+        });
+      // Every state change goes through here, so any way of entering Traffic is counted once.
+      const set = ((...args: Parameters<typeof rawSet>) => {
+        const before = get().players;
+        rawSet(...args);
+        const after = get().players;
+        if (after === before) return;
+        for (const p of after) {
+          const old = before.find((x) => x.id === p.id);
+          if (p.inJail && old && !old.inJail) bump(p.id, "timesInTraffic");
+        }
+      }) as typeof rawSet;
+      const advanceTurn = (
+        players: Player[],
+        ownership: Record<string, Ownership>,
+        fromIndex: number,
+      ): Partial<GameState> => {
+        const s = get();
+        let idx = fromIndex;
+        do {
+          idx = (idx + 1) % players.length;
+        } while (players[idx].bankrupt);
+        const wrapped = idx <= fromIndex;
+        const round = (s.round ?? 1) + (wrapped ? 1 : 0);
+        const worthHistory = wrapped
+          ? [...(s.worthHistory ?? []), worthSnapshot(players, ownership)]
+          : (s.worthHistory ?? []);
+        const limit = s.settings.roundLimit ?? 0;
+        if (wrapped && limit > 0 && round > limit) {
+          const winner = [...activePlayers(players)].sort(
+            (a, b) => gameScore(b, ownership) - gameScore(a, ownership),
+          )[0];
+          return {
+            players, ownership, worthHistory, round: limit,
+            winnerId: winner.id, phase: "GAME_OVER", endReason: "rounds",
+            transactionQueue: [], debt: undefined, botNote: undefined,
+          };
+        }
+        return {
+          players, ownership, worthHistory, round,
+          activePlayerIndex: idx,
+          phase: "WAITING_FOR_ROLL",
+          consecutiveDoubles: 0,
+          lastRollWasDouble: false,
+          turnNumber: s.turnNumber + 1,
+          botNote: undefined,
+        };
+      };
       const recordTransaction = (details: Omit<Transaction, "id">) => {
         const state = get();
         const from =
@@ -134,6 +222,16 @@ export const useGameStore = create<GameState>()(
                 state.players.find((player) => player.id === details.to)
                   ?.name ?? details.to,
               );
+        if (details.propertyId && details.from !== "BANK" && details.to !== "BANK") {
+          bump(details.from, "rentPaid", details.amount);
+          bump(details.to, "rentCollected", details.amount);
+          rawSet((st) => ({
+            propertyRent: {
+              ...(st.propertyRent ?? {}),
+              [details.propertyId!]: (st.propertyRent?.[details.propertyId!] ?? 0) + details.amount,
+            },
+          }));
+        }
         const amount = details.amount.toLocaleString();
         const he = `${from.he} העביר ל${to.he} ${amount} זוזים — ${details.reason.he}`;
         const en = `${from.en} → ${to.en}: ${amount} Zuzim — ${details.reason.en}`;
@@ -192,10 +290,15 @@ export const useGameStore = create<GameState>()(
         transactionQueue: [],
         turnNumber: 1,
         freeParkingPot: 0,
+        round: 1,
+        stats: {},
+        propertyRent: {},
+        worthHistory: [],
         tradeAttemptedTurn: {},
         tradeCooldowns: {},
         settings: defaults,
         setupLang: (lang) => set({ lang }),
+        setBotNote: (note) => set({ botNote: note }),
         addLog: (value) =>
           set((s) => ({
             logs: [{
@@ -207,6 +310,12 @@ export const useGameStore = create<GameState>()(
         dismissTransaction: () =>
           set((s) => ({ transactionQueue: s.transactionQueue.slice(1) })),
         newGame: (input, settings) => {
+          const merged: Settings = {
+            ...defaults,
+            ...settings,
+            sound: settings?.sound ?? get().settings.sound,
+            volume: settings?.volume ?? get().settings.volume ?? defaults.volume,
+          };
           const ps = input.map((p, i) => ({
             id: `p${i + 1}`,
             name: p.name || `Player ${i + 1}`,
@@ -214,7 +323,7 @@ export const useGameStore = create<GameState>()(
             aiDifficulty: p.isComputer ? p.aiDifficulty ?? "medium" : undefined,
             token: p.token,
             color: p.color || colors[i],
-            money: 1500,
+            money: merged.startingCash,
             position: 0,
             inJail: false,
             jailTurns: 0,
@@ -241,14 +350,16 @@ export const useGameStore = create<GameState>()(
             winnerId: undefined,
             turnNumber: 1,
             freeParkingPot: 0,
+            round: 1,
+            stats: Object.fromEntries(ps.map((p) => [p.id, emptyStats()])),
+            propertyRent: {},
+            worthHistory: [worthSnapshot(ps, {})],
+            endReason: undefined,
             pendingTrade: undefined,
             tradeAttemptedTurn: {},
             tradeCooldowns: {},
-            settings: {
-              ...defaults,
-              ...settings,
-              sound: settings?.sound ?? get().settings.sound,
-            },
+            botNote: undefined,
+            settings: merged,
           });
         },
         resetGame: () =>
@@ -266,6 +377,7 @@ export const useGameStore = create<GameState>()(
             pendingTrade: undefined,
             tradeAttemptedTurn: {},
             tradeCooldowns: {},
+            botNote: undefined,
           }),
         rollDice: (forced) => {
           const s = get();
@@ -384,28 +496,34 @@ export const useGameStore = create<GameState>()(
           const p = s.players[s.activePlayerIndex];
           let next = (p.position + 1) % 40;
           const passed = next === 0;
+          const left = s.pendingSteps - 1;
+          const bonus = s.settings.startBonus ?? START_SALARY;
+          const salary = passed
+            ? bonus * (left === 0 && s.settings.doubleOnStart ? 2 : 1)
+            : 0;
           const ps = s.players.map((x) =>
             x.id === p.id
               ? {
                   ...x,
                   position: next,
-                  money: x.money + (passed ? START_SALARY : 0),
+                  money: x.money + salary,
                 }
               : x,
           );
-          const left = s.pendingSteps - 1;
           set({
             players: ps,
             pendingSteps: left,
             phase: left === 0 ? "RESOLVING" : "MOVING",
           });
-          if (passed)
+          if (passed) {
+            bump(p.id, "laps");
             recordTransaction({
               from: "BANK",
               to: p.id,
-              amount: START_SALARY,
+              amount: salary,
               reason: UX.goSalary,
             });
+          }
           if (left === 0) setTimeout(() => get().resolveCurrentSpace(), movementTiming(reducedMotion ?? s.settings.reducedMotion).landingMs);
         },
         resolveCurrentSpace: () => {
@@ -493,6 +611,48 @@ export const useGameStore = create<GameState>()(
             });
             return;
           }
+          if (space.type === "bonus") {
+            const amt = space.bonus ?? 0;
+            set({
+              players: s.players.map((x) =>
+                x.id === p.id ? { ...x, money: x.money + amt } : x,
+              ),
+              phase: "MANAGEMENT",
+            });
+            if (amt > 0)
+              recordTransaction({
+                from: "BANK",
+                to: p.id,
+                amount: amt,
+                reason: localized(space.name.he, space.name.en),
+              });
+            return;
+          }
+          if (space.type === "simcha") {
+            const gift = space.gift ?? 0;
+            const givers = s.players.filter((x) => x.id !== p.id && !x.bankrupt);
+            const paid = Object.fromEntries(givers.map((x) => [x.id, Math.min(x.money, gift)]));
+            const total = Object.values(paid).reduce((a, b) => a + b, 0);
+            set({
+              players: s.players.map((x) =>
+                x.id === p.id
+                  ? { ...x, money: x.money + total }
+                  : x.id in paid
+                    ? { ...x, money: x.money - paid[x.id] }
+                    : x,
+              ),
+              phase: "MANAGEMENT",
+            });
+            for (const giver of givers)
+              if (paid[giver.id] > 0)
+                recordTransaction({
+                  from: giver.id,
+                  to: p.id,
+                  amount: paid[giver.id],
+                  reason: localized(space.name.he, space.name.en),
+                });
+            return;
+          }
           if (
             space.type === "free" &&
             s.settings.freeParkingJackpot &&
@@ -537,14 +697,19 @@ export const useGameStore = create<GameState>()(
             let needsLanding = false;
             let debt: Debt | undefined;
             const cardTransactions: Omit<Transaction, "id">[] = [];
+            let potAdd = 0;
+            let given = 0;
             const e = card.effect;
             if (e.type === "money") {
               if (e.amount < 0 && p.money < Math.abs(e.amount))
                 debt = { amount: Math.abs(e.amount), reason: card.text.en };
-              else
+              else {
                 ps = ps.map((x) =>
                   x.id === p.id ? { ...x, money: x.money + e.amount } : x,
                 );
+                // With the jackpot rule, everyday bills feed the Free Parking pot.
+                if (e.amount < 0 && s.settings.freeParkingJackpot) potAdd = -e.amount;
+              }
               if (!debt && e.amount !== 0)
                 cardTransactions.push({
                   from: e.amount > 0 ? "BANK" : p.id,
@@ -599,8 +764,11 @@ export const useGameStore = create<GameState>()(
               }
             } else if (e.type === "move") {
               const old = p.position;
+              const bonus = s.settings.startBonus ?? START_SALARY;
               const salary =
-                e.collectStart && (e.to < old || e.to === 0) ? START_SALARY : 0;
+                e.collectStart && (e.to < old || e.to === 0)
+                  ? bonus * (e.to === 0 && s.settings.doubleOnStart ? 2 : 1)
+                  : 0;
               ps = ps.map((x) =>
                 x.id === p.id
                   ? { ...x, position: e.to, money: x.money + salary }
@@ -631,6 +799,27 @@ export const useGameStore = create<GameState>()(
               ps = ps.map((x) =>
                 x.id === p.id ? { ...x, getOutCards: x.getOutCards + 1 } : x,
               );
+            } else if (e.type === "tzedakah") {
+              // Give what you can; nobody goes into debt for tzedakah.
+              given = Math.min(p.money, e.amount);
+              const others = ps.filter((x) => x.id !== p.id && !x.bankrupt);
+              const neediest = [...others].sort((a, b) => a.money - b.money)[0];
+              if (given > 0) {
+                if (s.settings.freeParkingJackpot || !neediest) {
+                  potAdd = s.settings.freeParkingJackpot ? given : 0;
+                  ps = ps.map((x) => (x.id === p.id ? { ...x, money: x.money - given } : x));
+                  cardTransactions.push({ from: p.id, to: "BANK", amount: given, reason: card.text });
+                } else {
+                  ps = ps.map((x) =>
+                    x.id === p.id
+                      ? { ...x, money: x.money - given }
+                      : x.id === neediest.id
+                        ? { ...x, money: x.money + given }
+                        : x,
+                  );
+                  cardTransactions.push({ from: p.id, to: neediest.id, amount: given, reason: card.text });
+                }
+              }
             } else if (e.type === "repairs") {
               const amount = Object.entries(ownership).reduce(
                 (sum, [id, o]) =>
@@ -659,8 +848,12 @@ export const useGameStore = create<GameState>()(
               currentCard: card,
               cardNeedsLanding: needsLanding,
               debt,
+              freeParkingPot: s.freeParkingPot + potAdd,
               phase: debt ? "DEBT" : "MANAGEMENT",
             });
+            bump(p.id, "cardsDrawn");
+            if (given > 0) bump(p.id, "tzedakah", given);
+            if (e.type === "move" && e.collectStart && (e.to < p.position || e.to === 0)) bump(p.id, "laps");
             get().addLog(localized(`${p.name} שלף קלף: ${card.text.he}`, `${p.name} drew a card: ${card.text.en}`));
             for (const transaction of cardTransactions)
               recordTransaction(transaction);
@@ -684,6 +877,7 @@ export const useGameStore = create<GameState>()(
             pendingSpaceId: undefined,
             phase: "MANAGEMENT",
           });
+          bump(p.id, "bought");
           recordTransaction({
             from: p.id,
             to: "BANK",
@@ -749,6 +943,7 @@ export const useGameStore = create<GameState>()(
               auction: undefined,
               phase: "MANAGEMENT",
             });
+            bump(w.id, "bought");
             get().addLog(
               localized(`${w.name} זכה במכרז על ${sp.name.he} תמורת ${a.highestBid} זוזים`, `${w.name} won the auction for ${sp.name.en} for ${a.highestBid} Zuzim`),
             );
@@ -893,6 +1088,7 @@ export const useGameStore = create<GameState>()(
               x.id === p.id ? { ...x, money: x.money - sp.buildingCost! } : x,
             ),
           });
+          bump(p.id, "housesBuilt");
           recordTransaction({
             from: p.id,
             to: "BANK",
@@ -941,6 +1137,8 @@ export const useGameStore = create<GameState>()(
         },
         setSoundEnabled: (sound) =>
           set((s) => ({ settings: { ...s.settings, sound } })),
+        setVolume: (volume) =>
+          set((s) => ({ settings: { ...s.settings, volume: Math.max(0, Math.min(1, volume)) } })),
         settleDebt: () => {
           const s = get();
           const p = s.players[s.activePlayerIndex];
@@ -1019,23 +1217,14 @@ export const useGameStore = create<GameState>()(
               debt: undefined,
               winnerId: alive[0].id,
               phase: "GAME_OVER",
+              endReason: "bankruptcy",
+              worthHistory: [...(s.worthHistory ?? []), worthSnapshot(ps, own)],
+              // Money pop-ups left in the queue would cover the winner screen.
+              transactionQueue: [],
             });
             return;
           }
-          let idx = s.activePlayerIndex;
-          do {
-            idx = (idx + 1) % ps.length;
-          } while (ps[idx].bankrupt);
-          set({
-            players: ps,
-            ownership: own,
-            debt: undefined,
-            activePlayerIndex: idx,
-            phase: "WAITING_FOR_ROLL",
-            consecutiveDoubles: 0,
-            lastRollWasDouble: false,
-            turnNumber: s.turnNumber + 1,
-          });
+          set({ debt: undefined, ...advanceTurn(ps, own, s.activePlayerIndex) });
           get().addLog(localized(`${p.name} פשט רגל`, `${p.name} went bankrupt`));
         },
         executeTrade: (draft) => {
@@ -1056,7 +1245,14 @@ export const useGameStore = create<GameState>()(
             if (state.tradeAttemptedTurn?.[from.id] === state.turnNumber) return "invalid";
             set({
               tradeAttemptedTurn: { ...(state.tradeAttemptedTurn ?? {}), [from.id]: state.turnNumber },
-              tradeCooldowns: { ...(state.tradeCooldowns ?? {}), [tradeKey(from.id, draft)]: state.turnNumber },
+              tradeCooldowns: {
+                ...(state.tradeCooldowns ?? {}),
+                [tradeKey(from.id, draft)]: state.turnNumber,
+                ...(to.isComputer ? {} : {
+                  [offerPairKey(from.id, to.id)]: state.turnNumber,
+                  [offerToKey(to.id)]: state.turnNumber,
+                }),
+              },
             });
           }
           if (to.isComputer) {
@@ -1093,17 +1289,9 @@ export const useGameStore = create<GameState>()(
             set({ phase: "WAITING_FOR_ROLL", lastRollWasDouble: false });
             return;
           }
-          let idx = s.activePlayerIndex;
-          do {
-            idx = (idx + 1) % s.players.length;
-          } while (s.players[idx].bankrupt);
-          set({
-            activePlayerIndex: idx,
-            phase: "WAITING_FOR_ROLL",
-            consecutiveDoubles: 0,
-            lastRollWasDouble: false,
-            turnNumber: s.turnNumber + 1,
-          });
+          set(advanceTurn(s.players, s.ownership, s.activePlayerIndex));
+          if (get().endReason === "rounds")
+            get().addLog(localized("נגמרו הסיבובים — המנצח הוא העשיר ביותר", "Out of rounds — the richest player wins"));
         },
       };
     },

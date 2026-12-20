@@ -14,7 +14,7 @@ import {
 } from "../engine/rules";
 import { playSfx, unlockSfx } from "../audio/sfx";
 import type { Lang, Space, TradeDraft } from "../types/game";
-import { Modal, Money, txt, ui } from "./ui";
+import { FactLine, Modal, Money, txt, ui } from "./ui";
 import { AssetInformation } from "./AssetCard";
 
 function RentRow({
@@ -156,6 +156,10 @@ export function CardModal() {
           {c.deck === "mazal" ? "מזל טוב · MAZAL TOV" : "מעשה טוב · GOOD DEEDS"}
         </small>
         <h2>{txt(c.text, s.lang)}</h2>
+        <FactLine
+          lang={s.lang}
+          fact={c.fact ?? (c.effect.type === "move" ? board[c.effect.to]?.fact : undefined)}
+        />
         <button className="primary" disabled={!!s.players[s.activePlayerIndex]?.isComputer} onClick={s.dismissCard}>
           {ui("המשך", "CONTINUE", s.lang)}
         </button>

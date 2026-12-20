@@ -49,7 +49,7 @@ describe("game state machine", () => {
     expect(state.logs[0].text).toContain("A → B");
     expect(state.logs[0].text).toContain("Rent – Bnei Brak");
   });
-  it("records tax as a player-to-bank transaction", () => {
+  it("collects a gift from every other player on the Simcha square", () => {
     useGameStore.setState((state) => ({
       phase: "RESOLVING",
       players: state.players.map((player, index) =>
@@ -57,12 +57,18 @@ describe("game state machine", () => {
       ),
     }));
     useGameStore.getState().resolveCurrentSpace();
-    expect(useGameStore.getState().transactionQueue[0]).toMatchObject({
-      from: "p1",
-      to: "BANK",
-      amount: 100,
-      propertyId: "wedding-season",
-    });
+    expect(useGameStore.getState().transactionQueue[0]).toMatchObject({ from: "p2", to: "p1", amount: 10 });
+    expect(useGameStore.getState().players.map((p) => p.money)).toEqual([1510, 1490]);
+  });
+  it("pays a bonus on the Shabbat Shopping square instead of charging", () => {
+    useGameStore.setState((state) => ({
+      phase: "RESOLVING",
+      players: state.players.map((player, index) =>
+        index === 0 ? { ...player, position: 4 } : player,
+      ),
+    }));
+    useGameStore.getState().resolveCurrentSpace();
+    expect(useGameStore.getState().players[0].money).toBe(1550);
   });
   it("records Start salary as a bank-to-player transaction", () => {
     vi.useFakeTimers();
@@ -83,7 +89,7 @@ describe("game state machine", () => {
     vi.useRealTimers();
   });
   it("records card payments and rewards with the card text as the reason", () => {
-    const random = vi.spyOn(Math, "random").mockReturnValue(1 / 24);
+    const random = vi.spyOn(Math, "random").mockReturnValue(8 / 24);
     useGameStore.setState((state) => ({
       phase: "RESOLVING",
       players: state.players.map((player, index) =>
@@ -94,10 +100,10 @@ describe("game state machine", () => {
     expect(useGameStore.getState().transactionQueue[0]).toMatchObject({
       from: "p1",
       to: "BANK",
-      amount: 50,
+      amount: 75,
     });
     expect(useGameStore.getState().logs[0].text).toContain(
-      "Wedding season strikes",
+      "Emergency AC repair",
     );
 
     useGameStore.setState((state) => ({
@@ -316,14 +322,16 @@ describe("game state machine", () => {
     expect(s.phase).toBe("GAME_OVER");
     expect(s.winnerId).toBe("p2");
   });
-  it("puts taxes into Free Parking jackpot when enabled", () => {
+  it("puts card bills into the Free Parking jackpot when enabled", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(8 / 24);
     useGameStore.setState((s) => ({
       settings: { ...s.settings, freeParkingJackpot: true },
-      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 4 } : p)),
+      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 7 } : p)),
       phase: "RESOLVING",
     }));
     useGameStore.getState().resolveCurrentSpace();
-    expect(useGameStore.getState().freeParkingPot).toBe(200);
+    expect(useGameStore.getState().freeParkingPot).toBe(75);
+    random.mockRestore();
   });
   it("pays the Free Parking jackpot", () => {
     useGameStore.setState((s) => ({
@@ -335,5 +343,77 @@ describe("game state machine", () => {
     useGameStore.getState().resolveCurrentSpace();
     expect(useGameStore.getState().players[0].money).toBe(1800);
     expect(useGameStore.getState().freeParkingPot).toBe(0);
+  });
+});
+
+describe("house rules, tzedakah and stats", () => {
+  it("uses the starting cash house rule", () => {
+    useGameStore.getState().newGame(players, { startingCash: 2500 });
+    expect(useGameStore.getState().players.map((p) => p.money)).toEqual([2500, 2500]);
+  });
+  it("pays double for landing exactly on Start when that rule is on", () => {
+    vi.useFakeTimers();
+    useGameStore.getState().newGame(players, { doubleOnStart: true, startBonus: 300 });
+    useGameStore.setState((s) => ({
+      phase: "MOVING",
+      pendingSteps: 1,
+      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 39 } : p)),
+    }));
+    useGameStore.getState().stepMove();
+    expect(useGameStore.getState().players[0].money).toBe(1500 + 600);
+    expect(useGameStore.getState().stats.p1.laps).toBe(1);
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+  it("gives tzedakah to the player with the least money when there is no jackpot", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(4 / 24); // g5
+    useGameStore.setState((s) => ({
+      phase: "RESOLVING",
+      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 2 } : { ...p, money: 300 })),
+    }));
+    useGameStore.getState().resolveCurrentSpace();
+    const s = useGameStore.getState();
+    expect(s.currentCard?.id).toBe("g5");
+    expect(s.players.map((p) => p.money)).toEqual([1470, 330]);
+    expect(s.stats.p1.tzedakah).toBe(30);
+    expect(s.stats.p1.cardsDrawn).toBe(1);
+    random.mockRestore();
+  });
+  it("counts rent, purchases and trips to Traffic", () => {
+    useGameStore.setState((s) => ({
+      phase: "RESOLVING",
+      ownership: { "bnei-brak": { ownerId: "p2", houses: 0, mortgaged: false } },
+      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 1 } : p)),
+    }));
+    useGameStore.getState().resolveCurrentSpace();
+    useGameStore.setState((s) => ({
+      phase: "RESOLVING",
+      players: s.players.map((p, i) => (i === 0 ? { ...p, position: 30 } : p)),
+    }));
+    useGameStore.getState().resolveCurrentSpace();
+    const s = useGameStore.getState();
+    expect(s.stats.p1.rentPaid).toBe(2);
+    expect(s.stats.p2.rentCollected).toBe(2);
+    expect(s.propertyRent["bnei-brak"]).toBe(2);
+    expect(s.stats.p1.timesInTraffic).toBe(1);
+  });
+  it("ends the game after the round limit and crowns the richest player", () => {
+    useGameStore.getState().newGame(players, { roundLimit: 2 });
+    const endTurns = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        useGameStore.setState({ phase: "MANAGEMENT", lastRollWasDouble: false });
+        useGameStore.getState().endTurn();
+      }
+    };
+    useGameStore.setState((s) => ({ players: s.players.map((p, i) => (i === 1 ? { ...p, money: 1600 } : p)) }));
+    endTurns(2);
+    expect(useGameStore.getState().round).toBe(2);
+    expect(useGameStore.getState().phase).toBe("WAITING_FOR_ROLL");
+    endTurns(2);
+    const s = useGameStore.getState();
+    expect(s.phase).toBe("GAME_OVER");
+    expect(s.endReason).toBe("rounds");
+    expect(s.winnerId).toBe("p2");
+    expect(s.worthHistory.length).toBe(3);
   });
 });

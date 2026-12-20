@@ -16,6 +16,8 @@ export type SpaceType =
   | "mazal"
   | "good"
   | "tax"
+  | "bonus"
+  | "simcha"
   | "jail"
   | "free"
   | "go-jail";
@@ -47,8 +49,14 @@ export interface Space {
   mortgage?: number;
   buildingCost?: number;
   tax?: number;
+  /** Paid to the player who lands on a "bonus" square. */
+  bonus?: number;
+  /** Paid to the lander by each other player on a "simcha" square. */
+  gift?: number;
+  /** A short fact about the place, shown on its card. */
+  fact?: Localized;
 }
-export type AiDifficulty = 'easy' | 'medium' | 'hard';
+export type AiDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export interface Player {
   isComputer?: boolean;
   aiDifficulty?: AiDifficulty;
@@ -75,12 +83,16 @@ export type CardEffect =
   | { type: "back"; spaces: number }
   | { type: "jail" }
   | { type: "getout" }
-  | { type: "repairs"; house: number; hotel: number };
+  | { type: "repairs"; house: number; hotel: number }
+  /** Giving tzedakah: the money goes to the Free Parking jackpot, or to the player with the least money. */
+  | { type: "tzedakah"; amount: number };
 export interface Card {
   id: string;
   deck: "mazal" | "good";
   text: Localized;
   effect: CardEffect;
+  /** A short fact about the mitzvah or idea on the card. */
+  fact?: Localized;
 }
 export interface LogEntry {
   id: string;
@@ -115,3 +127,19 @@ export interface TradeDraft {
   offerCash: number;
   requestCash: number;
 }
+
+/** Running totals for the end-of-game summary. */
+export interface PlayerStats {
+  rentCollected: number;
+  rentPaid: number;
+  bought: number;
+  housesBuilt: number;
+  timesInTraffic: number;
+  cardsDrawn: number;
+  laps: number;
+  tzedakah: number;
+}
+export const emptyStats = (): PlayerStats => ({
+  rentCollected: 0, rentPaid: 0, bought: 0, housesBuilt: 0,
+  timesInTraffic: 0, cardsDrawn: 0, laps: 0, tzedakah: 0,
+});

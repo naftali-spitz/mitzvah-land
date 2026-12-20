@@ -1,6 +1,10 @@
+import type { Lang } from "../types/game";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { movementTiming } from "../engine/movement";
+import { AI_LEVEL_LABELS } from "../engine/aiProfile";
+import { GameSummary } from "./GameSummary";
+import { SoundDirector } from "./SoundDirector";
 import { useGameStore } from "../store/gameStore";
 import { Board } from "./Board";
 import { Dice } from "./Dice";
@@ -16,8 +20,8 @@ import {
 import { Modal, Money, ui } from "./ui";
 import { CurrencyIcon } from "./CurrencyIcon";
 import { board } from "../data/board";
-import { netWorth, ownedSpaces } from "../engine/rules";
-import { playSfx, preloadSfx, stopSfx, unlockSfx } from "../audio/sfx";
+import { gameScore, ownedSpaces } from "../engine/rules";
+import { playSfx, preloadSfx, setSfxVolume, stopSfx, unlockSfx } from "../audio/sfx";
 import { AssetCardModal } from "./AssetCard";
 import { TransactionOverlay } from "./TransactionOverlay";
 import { AiController } from "./AiController";
@@ -34,6 +38,7 @@ export function GameScreen() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [inspectedAssetId, setInspectedAssetId] = useState<string>();
   const movementSfxActive = useRef(false);
+  const [soundOpen, setSoundOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const useReducedMovement = s.settings.reducedMotion || !!prefersReducedMotion;
   const previousCardId = useRef(s.currentCard?.id);
@@ -85,31 +90,48 @@ export function GameScreen() {
   return (
     <main className="game-screen" dir={s.lang === "he" ? "rtl" : "ltr"}>
       <AiController />
+      <SoundDirector />
       <div className="game-layout" dir="ltr">
         <UtilityRail
           lang={s.lang}
           soundEnabled={s.settings.sound}
           historyOpen={logOpen}
           fullscreen={isFullscreen}
-          onSound={() => {
-            const enabled = !s.settings.sound;
-            s.setSoundEnabled(enabled);
-            if (enabled) unlockSfx();
-            else stopSfx();
-          }}
+          onSound={() => setSoundOpen((open) => !open)}
           onRules={() => setRulesOpen(true)}
           onHistory={() => setLogOpen(v => !v)}
           onLanguage={cycleLanguage}
           onFullscreen={toggleFullscreen}
           onNewGame={() => setConfirmQuit(true)}
         />
+        {soundOpen && (
+          <SoundPanel
+            lang={s.lang}
+            enabled={s.settings.sound}
+            volume={s.settings.volume ?? 0.8}
+            onEnabled={(enabled) => {
+              s.setSoundEnabled(enabled);
+              if (enabled) unlockSfx();
+              else stopSfx();
+            }}
+            onVolume={(volume) => {
+              s.setVolume(volume);
+              setSfxVolume(volume);
+            }}
+            onClose={() => setSoundOpen(false)}
+          />
+        )}
         <section className="board-column" dir={s.lang === "he" ? "rtl" : "ltr"}>
           <Board onInspect={setInspectedAssetId} />
         </section>
         <aside className="side-panel" dir={s.lang === "he" ? "rtl" : "ltr"}>
           <div className="current-turn-summary" aria-label={label("תור נוכחי", "Current turn")}>
             <div className="turn-summary-heading">
-              <span className="turn-round">{shortLabel("תור", "TURN")} <b>{s.turnNumber}</b></span>
+              <span className="turn-round">
+                {s.settings.roundLimit > 0
+                  ? <>{shortLabel("סיבוב", "ROUND")} <b>{Math.min(s.round, s.settings.roundLimit)}/{s.settings.roundLimit}</b></>
+                  : <>{shortLabel("תור", "TURN")} <b>{s.turnNumber}</b></>}
+              </span>
               <span className="turn-summary-game">{shortLabel("ארץ המצוות", "MITZVAH LAND")}</span>
             </div>
             <div className="turn-summary-player">
@@ -135,7 +157,7 @@ export function GameScreen() {
                       {pl.token}
                     </span>
                     <div>
-                      <b>{pl.name} {pl.isComputer && <span className="bot-tag">🤖 {label("מחשב", "BOT")}</span>}</b>
+                      <b>{pl.name} {pl.isComputer && <span className="bot-tag">🤖 {label(AI_LEVEL_LABELS[pl.aiDifficulty ?? "medium"].he, AI_LEVEL_LABELS[pl.aiDifficulty ?? "medium"].en)}</span>}</b>
                       <div className="player-balance">
                         <Money value={pl.money} />
                         {s.transactionQueue[0]?.from === pl.id && (
@@ -222,7 +244,11 @@ export function GameScreen() {
               <span>⚄</span>
               {p.isComputer ? shortLabel("המחשב משחק...", "COMPUTER PLAYING...") : shortLabel("גלגל קוביות", "ROLL DICE")}
             </button>
-            <div className="phase-note">{phaseText(s.phase, s.lang)}</div>
+            {p.isComputer && s.botNote?.playerId === p.id ? (
+              <div className="phase-note bot-note">💭 {label(s.botNote.he, s.botNote.en)}</div>
+            ) : (
+              <div className="phase-note">{phaseText(s.phase, s.lang)}</div>
+            )}
             {s.settings.freeParkingJackpot && s.freeParkingPot > 0 && (
               <div className="jackpot">
                 🅿 {label("קופה", "JACKPOT")} <Money value={s.freeParkingPot} />
@@ -429,6 +455,26 @@ function RulesModal({ onClose }: { onClose: () => void }) {
               )}
             </p>
           </article>
+          <article>
+            <b>7. {l("מצוות ושמחות", "MITZVOT & SIMCHAS")}</b>
+            <p>
+              {l(
+                "מצוות תמיד מרוויחות: קניות לשבת נותנות 50, ובשמחה כל שחקן נותן לך 10. צדקה הולכת לקופה, או לשחקן שיש לו הכי פחות. רק טרדות יומיומיות עולות כסף.",
+                "Mitzvot always earn: Shabbat Shopping pays 50, and on Simcha every player gives you 10. Tzedakah goes to the jackpot, or to the player with the least. Only everyday hassles cost money.",
+              )}
+            </p>
+          </article>
+          {s.settings.roundLimit > 0 && (
+            <article>
+              <b>8. {l("אורך המשחק", "GAME LENGTH")}</b>
+              <p>
+                {l(
+                  `המשחק נגמר אחרי ${s.settings.roundLimit} סיבובים (עכשיו סיבוב ${s.round}). מי שהשווי שלו הכי גבוה — מנצח.`,
+                  `The game ends after ${s.settings.roundLimit} rounds (now round ${s.round}). The highest net worth wins.`,
+                )}
+              </p>
+            </article>
+          )}
         </div>
         <button className="primary full" onClick={onClose}>
           {l("הבנתי", "GOT IT")}
@@ -517,7 +563,7 @@ function WinnerModal() {
     () =>
       w
         ? {
-            worth: netWorth(w, s.ownership),
+            worth: gameScore(w, s.ownership),
             props: ownedSpaces(w.id, s.ownership).length,
           }
         : null,
@@ -554,10 +600,53 @@ function WinnerModal() {
             </span>
           </div>
         )}
+        {s.endReason === "rounds" && (
+          <p className="winner-reason">
+            {ui(
+              `נגמרו ${s.settings.roundLimit} הסיבובים — ${w.name} עם השווי הגבוה ביותר`,
+              `All ${s.settings.roundLimit} rounds played — ${w.name} has the highest net worth`,
+              s.lang,
+            )}
+          </p>
+        )}
+        <GameSummary />
         <button className="primary huge" onClick={s.resetGame}>
           {ui("משחק חדש", "NEW GAME", s.lang)}
         </button>
       </motion.div>
     </Modal>
+  );
+}
+
+/** Sound on/off, volume and a test chime, opened from the speaker button. */
+function SoundPanel({ lang, enabled, volume, onEnabled, onVolume, onClose }: {
+  lang: Lang; enabled: boolean; volume: number;
+  onEnabled: (enabled: boolean) => void; onVolume: (volume: number) => void; onClose: () => void;
+}) {
+  const l = (he: string, en: string) => ui(he, en, lang);
+  return (
+    <div className="sound-panel" role="dialog" aria-label={l("צלילים", "Sound")} dir={lang === "he" ? "rtl" : "ltr"}>
+      <header>
+        <b>🔊 {l("צלילים", "Sound")}</b>
+        <button type="button" aria-label={l("סגור", "Close")} onClick={onClose}>×</button>
+      </header>
+      <label className="check">
+        <input type="checkbox" checked={enabled} onChange={(e) => onEnabled(e.target.checked)} />
+        {l("אפקטים קוליים", "Sound effects")}
+      </label>
+      <label className="volume">
+        <span>{l("עוצמה", "Volume")}</span>
+        <input
+          type="range" min={0} max={100} step={5} value={Math.round(volume * 100)} disabled={!enabled}
+          onChange={(e) => onVolume(Number(e.target.value) / 100)}
+          aria-valuetext={`${Math.round(volume * 100)}%`}
+        />
+        <small>{Math.round(volume * 100)}%</small>
+      </label>
+      <button type="button" className="sound-test" disabled={!enabled}
+        onClick={() => { unlockSfx(); playSfx("yourTurn", true); }}>
+        ▶ {l("נסה צליל", "Test sound")}
+      </button>
+    </div>
   );
 }
